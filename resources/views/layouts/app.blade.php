@@ -1,10 +1,26 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" class="{{ request()->cookie('dark-mode') === '1' ? 'dark' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Tilik | Pemeriksaan perangkat bekas')</title>
+    <!-- Dark mode early detection script -->
+    <script>
+        (function() {
+            try {
+                var local = localStorage.getItem('theme');
+                var cookie = document.cookie.match(/(?:^|;\s*)dark-mode=([^;]+)/);
+                var cookieVal = cookie ? cookie[1] : null;
+                if (local === 'dark' || (!local && cookieVal === '1') || (!local && !cookieVal && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.classList.add('dark');
+                } else if (local === 'light' || cookieVal === '0') {
+                    document.documentElement.classList.remove('dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,6 +33,7 @@
                 <span class="brand-mark" aria-hidden="true">T</span>
                 <span class="brand-name">tilik<span>.</span></span>
             </a>
+
             <nav class="main-nav" aria-label="Navigasi utama">
                 @auth
                     <a class="{{ request()->routeIs('dashboard') ? 'is-active' : '' }}" href="{{ route('dashboard') }}">Ruang kerja</a>
@@ -34,20 +51,23 @@
                         </svg>
                         <span>Masuk</span>
                     </a>
-                    <a href="{{ route('register') }}">Daftar</a>
+                    <a href="{{ route('register') }}" class="button button-quiet">Daftar</a>
                 @endauth
             </nav>
+
             <div class="topbar-meta">
                 @auth
                     <span class="status-dot"></span>
-                    {{ Auth::user()->isAdmin() ? 'ADMIN MODE' : 'USER MODE' }}
+                    <span>{{ Auth::user()->isAdmin() ? 'ADMIN' : 'USER' }}</span>
                     <form method="POST" action="{{ route('logout') }}" class="topbar-logout-form">
                         @csrf
                         <button type="submit" class="button button-quiet topbar-logout-button">Keluar</button>
                     </form>
                 @else
-                    <span class="status-dot"></span> MESIN ATURAN AKTIF
+                    <span class="status-dot"></span>
+                    <span>SISTEM PAKAR AKTIF</span>
                 @endauth
+                @include('layouts.partials.theme-toggle')
             </div>
         </header>
 

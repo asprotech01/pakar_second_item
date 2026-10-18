@@ -1,3 +1,5 @@
+import './theme-toggle';
+
 document.addEventListener('DOMContentLoaded', () => {
 	document.addEventListener('click', (event) => {
 		const openButton = event.target.closest('[data-open-device-preview]');
@@ -256,3 +258,98 @@ document.addEventListener('DOMContentLoaded', () => {
 	controls.hidden = false;
 	showStep(0);
 });
+
+// Admin interactive console logic
+document.addEventListener('DOMContentLoaded', () => {
+	// 1. Modal open/close dialog handlers
+	document.addEventListener('click', (event) => {
+		const openModalBtn = event.target.closest('[data-open-modal]');
+		if (openModalBtn) {
+			const modalId = openModalBtn.dataset.openModal;
+			const modal = document.getElementById(modalId);
+			if (modal && typeof modal.showModal === 'function') {
+				modal.showModal();
+			}
+			return;
+		}
+
+		const closeModalBtn = event.target.closest('[data-close-modal]');
+		if (closeModalBtn) {
+			const modalId = closeModalBtn.dataset.closeModal;
+			const modal = modalId ? document.getElementById(modalId) : closeModalBtn.closest('dialog');
+			modal?.close();
+			return;
+		}
+
+		// Close dialog when clicking directly on backdrop
+		if (event.target.tagName === 'DIALOG' && event.target.classList.contains('admin-modal')) {
+			const rect = event.target.getBoundingClientRect();
+			const isInDialog = (
+				rect.top <= event.clientY &&
+				event.clientY <= rect.top + rect.height &&
+				rect.left <= event.clientX &&
+				event.clientX <= rect.left + rect.width
+			);
+			if (!isInDialog) {
+				event.target.close();
+			}
+		}
+	});
+
+	// 2. Admin Tab Switcher with URL synchronization
+	const tabButtons = document.querySelectorAll('.admin-tab-btn[data-tab-target]');
+	const tabContents = document.querySelectorAll('.admin-tab-content');
+
+	if (tabButtons.length && tabContents.length) {
+		const switchTab = (targetId, updateUrl = true) => {
+			tabButtons.forEach((btn) => {
+				const isActive = btn.dataset.tabTarget === targetId;
+				btn.classList.toggle('is-active', isActive);
+			});
+			tabContents.forEach((content) => {
+				const isActive = content.id === targetId;
+				content.classList.toggle('is-active', isActive);
+			});
+
+			if (updateUrl) {
+				const tabKey = targetId.replace('tab-', '');
+				const url = new URL(window.location.href);
+				url.searchParams.set('tab', tabKey);
+				window.history.replaceState({}, '', url);
+			}
+		};
+
+		tabButtons.forEach((btn) => {
+			btn.addEventListener('click', () => {
+				switchTab(btn.dataset.tabTarget);
+			});
+		});
+
+		// Check if URL has ?tab=...
+		const urlParams = new URLSearchParams(window.location.search);
+		const requestedTab = urlParams.get('tab');
+		if (requestedTab) {
+			const targetId = `tab-${requestedTab}`;
+			if (document.getElementById(targetId)) {
+				switchTab(targetId, false);
+			}
+		}
+	}
+
+	// 3. Instant client-side search in admin tables
+	document.querySelectorAll('[data-table-search]').forEach((input) => {
+		const targetTable = document.getElementById(input.dataset.tableSearch);
+		if (!targetTable) return;
+
+		input.addEventListener('input', () => {
+			const term = input.value.toLowerCase().trim();
+			const rows = targetTable.querySelectorAll('tbody tr');
+			rows.forEach((row) => {
+				if (row.querySelector('.empty-table-cell')) return;
+				const text = row.textContent.toLowerCase();
+				row.style.display = text.includes(term) ? '' : 'none';
+			});
+		});
+	});
+});
+
