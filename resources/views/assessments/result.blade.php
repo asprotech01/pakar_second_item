@@ -213,7 +213,17 @@
                 <h2>Evaluasi Pembelian</h2>
             </div>
             @if ($purchaseRecommendation['recommendation'] !== null)
-                <span class="purchase-evaluation-status">{{ $purchaseRecommendation['recommendation'] }}</span>
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    @php
+                        $gradeBadge = match ($purchaseRecommendation['overall_grade'] ?? '') {
+                            'GRADE_A' => ['label' => 'GRADE A · SANGAT LAYAK', 'class' => 'badge-success'],
+                            'GRADE_B' => ['label' => 'GRADE B · BERSYARAT', 'class' => 'badge-warning'],
+                            default => ['label' => 'GRADE C · RISIKO TINGGI', 'class' => 'badge-danger'],
+                        };
+                    @endphp
+                    <span class="badge {{ $gradeBadge['class'] }}" style="padding: 5px 10px; font-size: 10px; letter-spacing: 0.5px;">{{ $gradeBadge['label'] }}</span>
+                    <span class="purchase-evaluation-status">{{ $purchaseRecommendation['recommendation'] }}</span>
+                </div>
             @endif
         </div>
         <div class="purchase-evaluation-details">
@@ -228,6 +238,24 @@
                 @endif
             @else
                 <p class="purchase-evaluation-reason">{{ $purchaseRecommendation['reason'] }}</p>
+            @endif
+
+            @if (! empty($purchaseRecommendation['target_offer_price']) && $purchaseRecommendation['recommendation'] === 'BERSYARAT')
+                <div class="safe-offer-box" style="margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: rgba(8, 145, 178, 0.08); border: 1px solid rgba(8, 145, 178, 0.25);">
+                    <strong style="color: var(--tech-cyan); display: block; font-size: 12px; margin-bottom: 2px;">💡 Panduan Negosiasi Harga Aman:</strong>
+                    <span style="font-size: 11.5px; color: var(--ink);">
+                        Tawarkan harga maksimal sekitar <strong>Rp {{ number_format((float) $purchaseRecommendation['target_offer_price'], 0, ',', '.') }}</strong> untuk memberi ruang pengeluaran biaya perbaikan agar tetap menguntungkan dibanding harga pasar.
+                    </span>
+                </div>
+            @endif
+
+            @if (! empty($purchaseRecommendation['has_compound_defects']))
+                <div class="compound-defect-alert" style="margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: rgba(225, 29, 72, 0.08); border: 1px solid rgba(225, 29, 72, 0.3);">
+                    <strong style="color: var(--tech-rose); display: block; font-size: 12px; margin-bottom: 2px;">⚠️ Peringatan Kerusakan Majemuk (Compound Defects):</strong>
+                    <span style="font-size: 11.5px; color: var(--ink);">
+                        Perangkat terdeteksi memiliki {{ $purchaseRecommendation['defect_count'] }} komponen bermasalah. Menggabungkan banyak perbaikan minor sering memicu komplikasi kelistrikan dan biaya tersembunyi. Sebaiknya cari unit lain yang lebih sehat.
+                    </span>
+                </div>
             @endif
         </div>
     </section>
@@ -264,6 +292,26 @@
             <div class="purchase-evaluation-details">
                 <p class="purchase-evaluation-status">{{ $purchaseSuggestion['title'] }}</p>
                 <p class="purchase-evaluation-reason">{{ $purchaseSuggestion['reason'] }}</p>
+            </div>
+        </section>
+    @endif
+
+    @if (! empty($purchaseRecommendation['buyer_safety_checklist']))
+        <section class="report-section buyer-checklist-section" style="margin-top: 28px;">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">PANDUAN TRANSAKSI AMAN <span class="eyebrow-rule"></span> COD PROTOCOL</p>
+                    <h2>Checklist Verifikasi Fisik Sebelum Membayar</h2>
+                </div>
+            </div>
+            <div class="buyer-safety-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;">
+                @foreach ($purchaseRecommendation['buyer_safety_checklist'] as $step)
+                    <article class="purchase-cost-card" style="border-radius: 14px; padding: 16px 18px; border-left: 3px solid #059669;">
+                        <span style="color: #059669; font-weight: 700; font-size: 10px; letter-spacing: 1px;">LANGKAH {{ $step['step'] }}</span>
+                        <strong style="margin: 6px 0 4px; font-size: 13px; color: var(--ink);">{{ $step['title'] }}</strong>
+                        <p style="margin: 0; font-size: 11px; line-height: 1.6; color: var(--muted);">{{ $step['description'] }}</p>
+                    </article>
+                @endforeach
             </div>
         </section>
     @endif

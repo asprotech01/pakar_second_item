@@ -49,6 +49,12 @@ class PurchaseRecommendationService
         $recommendation = null;
         $reason = 'Evaluasi ekonomi belum dapat dilakukan karena data harga belum lengkap.';
 
+        $defectCount = collect($assessmentResult->contributing_factors ?? [])
+            ->filter(fn ($factor) => str_ends_with((string) ($factor['fact_code'] ?? ''), '_issue'))
+            ->count();
+        $maxToleratedIssues = (int) config('purchase_economics.max_tolerated_issues', 2);
+        $hasCompoundDefects = $defectCount > $maxToleratedIssues;
+
         if ($assessmentResult->classification === 'tidak_direkomendasikan') {
             $recommendation = 'TIDAK LAYAK';
             $reason = 'Diagnosis teknis tidak merekomendasikan perangkat ini; evaluasi harga tidak mengubah kondisi tersebut.';
@@ -64,6 +70,10 @@ class PurchaseRecommendationService
             if ($technicalBlocker) {
                 $recommendation = 'TIDAK LAYAK';
                 $reason = 'Kendala teknis atau keamanan masih menghalangi pembelian meskipun evaluasi ekonomi bisa terlihat menarik.';
+            } elseif ($hasCompoundDefects) {
+                $recommendation = 'TIDAK LAYAK';
+                $reason = "Perangkat memiliki akumulasi {$defectCount} temuan kerusakan komponen. Risiko komplikasi teknis sangat tinggi sehingga tidak layak dibeli.";
+                $decisionStatus = 'NOT_ECONOMICAL';
             } elseif ($decisionStatus === 'ATTRACTIVE_AFTER_REPAIR') {
                 $recommendation = 'LAYAK';
                 $reason = 'Kondisi perangkat layak dan seluruh rentang total biaya efektif berada di bawah rentang nilai pasar.';
@@ -105,6 +115,11 @@ class PurchaseRecommendationService
             'technical_blocker' => $technicalBlocker,
             'market_value_fresh' => $marketValueFresh,
             'missing_economic_data' => $missingEconomicData,
+            'defect_count' => $defectCount,
+            'has_compound_defects' => $hasCompoundDefects,
+            'overall_grade' => $this->determineOverallGrade($recommendation, $defectCount, $technicalBlocker),
+            'buyer_safety_checklist' => $this->buyerSafetyChecklist(),
+            'target_offer_price' => $this->targetOfferPrice($effectiveCost, $marketValue),
         ];
     }
 
@@ -202,6 +217,76 @@ class PurchaseRecommendationService
         $maxAgeDays = (int) config('purchase_economics.market_value_max_age_days', 180);
 
         return now()->diffInDays($observedAt) > $maxAgeDays;
+    }
+
+    private function determineOverallGrade(?string $recommendation, int $defectCount, bool $technicalBlocker): string
+    {
+        if ($recommendation === 'LAYAK' && $defectCount === 0 && ! $technicalBlocker) {
+            return 'GRADE_A';
+        }
+
+        if ($recommendation === 'LAYAK' || $recommendation === 'BERSYARAT') {
+            return 'GRADE_B';
+        }
+
+        return 'GRADE_C';
+    }
+
+    /**
+     * @return array<int, array{step: string, title: string, description: string}>
+     */
+    private function buyerSafetyChecklist(): array
+    {
+        return [
+            [
+                'step' => '01',
+                'title' => 'Wajib Reset Pabrik di Tempat',
+                'description' => 'Minta penjual melakukan Factory Reset (Hapus Semua Konten) di depan Anda. Jangan pernah membeli jika penjual menolak atau beralasan lupa sandi akun!',
+            ],
+            [
+                'step' => '02',
+                'title' => 'Uji Sinyal dengan 2 Operator',
+                'description' => 'Pasang kartu SIM dari operator berbeda (misal Telkomsel & Indosat) untuk memastikan sinyal aktif permanen dan bukan pancingan/IMEI terblokir.',
+            ],
+            [
+                'step' => '03',
+                'title' => 'Cek Layar & Sentuhan Penuh',
+                'description' => 'Gunakan layar putih polos untuk memeriksa shadow/burn-in & garis. Seret 1 ikon aplikasi ke seluruh sudut layar untuk mendeteksi dead-touch.',
+            ],
+            [
+                'step' => '04',
+                'title' => 'Tes Mikrofon, Kamera & Sensor Telepon',
+                'description' => 'Rekam video depan & belakang sambil berbicara. Lakukan panggilan telepon untuk memastikan earpiece & sensor jarak (layar mati saat di telinga) bekerja.',
+            ],
+            [
+                'step' => '05',
+                'title' => 'Cek Port & Arus Pengisian',
+                'description' => 'Colok kabel charger dan goyangkan sedikit perlahan. Pastikan pengisian stabil, tidak putus-nyambung, dan bodi tidak mengalami panas berlebih.',
+            ],
+        ];
+    }
+
+    private function targetOfferPrice(array $effectiveCost, ?MarketValue $marketValue): ?string
+    {
+        if ($marketValue === null || $marketValue->market_price_min === null) {
+            return null;
+        }
+
+        $marketMinUnits = $this->minorUnits($marketValue->market_price_min);
+        $repairMaxUnits = (isset($effectiveCost['repair_cost_max']) && $effectiveCost['repair_cost_max'] !== null)
+            ? $this->minorUnits((string) $effectiveCost['repair_cost_max'])
+            : 0;
+
+        // Safe offer: market minimum minus repair max minus 5% negotiation room
+        $bufferUnits = (int) round($marketMinUnits * 0.05);
+        $safeOfferUnits = max(0, $marketMinUnits - $repairMaxUnits - $bufferUnits);
+
+        return $this->amountFromMinorUnits($safeOfferUnits);
+    }
+
+    private function amountFromMinorUnits(int $amount): string
+    {
+        return intdiv($amount, 100).'.'.str_pad((string) ($amount % 100), 2, '0', STR_PAD_LEFT);
     }
 
     private function minorUnits(string $amount): int

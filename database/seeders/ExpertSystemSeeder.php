@@ -53,16 +53,16 @@ class ExpertSystemSeeder extends Seeder
         }
 
         $questionDefinitions = [
-            ['physical_condition', 'physical', 'Apakah bodi dan rangka bebas dari kerusakan berat?', 'Kondisi fisik wajar', 'Penyok, retak, atau bekas perbaikan berat'],
-            ['display_condition', 'display', 'Apakah layar dan fungsi sentuh bekerja normal?', 'Layar berfungsi normal', 'Ada garis, bercak, atau sentuhan bermasalah'],
-            ['battery_health', 'battery', 'Apakah daya tahan baterai masih wajar untuk pemakaian?', 'Daya tahan masih wajar', 'Baterai cepat habis atau perlu diganti'],
+            ['physical_condition', 'physical', 'Apakah bodi dan rangka bebas dari penyok parah, bengkok, atau bekas servis mesin?', 'Kondisi fisik wajar terawat', 'Penyok parah, bengkok, atau bekas perbaikan berat'],
+            ['display_condition', 'display', 'Apakah layar dan sentuh normal bebas garis, shadow/burn-in, atau layar KW?', 'Layar original & sentuh normal', 'Ada garis, shadow/burn-in, atau sentuhan bermasalah'],
+            ['battery_health', 'battery', 'Apakah daya tahan baterai masih wajar (BH ≥ 80%) tanpa notifikasi baterai tidak dikenal?', 'Baterai sehat & awet (BH ≥ 80%)', 'Baterai drop, bocor, atau perlu diganti'],
             ['battery_swelling', 'battery', 'Apakah ada tanda baterai menggembung atau casing terangkat?', 'Tidak ada tanda menggembung', 'Baterai menggembung atau casing terangkat'],
             ['charging_condition', 'charging', 'Apakah perangkat mengisi daya stabil melalui port?', 'Pengisian daya stabil', 'Pengisian daya bermasalah'],
-            ['camera_condition', 'camera', 'Apakah kamera depan dan belakang dapat digunakan?', 'Kamera berfungsi', 'Salah satu kamera bermasalah'],
+            ['camera_condition', 'camera', 'Apakah kamera depan dan belakang dapat digunakan bebas jamur dan getar?', 'Kamera berfungsi normal', 'Kamera bermasalah (jamur/bintik/fokus getar)'],
             ['audio_condition', 'audio', 'Apakah speaker dan mikrofon berfungsi dengan baik?', 'Audio berfungsi', 'Speaker atau mikrofon bermasalah'],
             ['biometric_condition', 'security', 'Apakah fingerprint atau Face ID dapat digunakan?', 'Biometrik berfungsi', 'Biometrik tidak berfungsi'],
-            ['activation_lock', 'security', 'Apakah perangkat bebas dari Activation Lock, FRP, dan akun pemilik lama?', 'Bebas akun dan siap diatur', 'Masih terkunci akun atau FRP'],
-            ['network_condition', 'connectivity', 'Apakah SIM, Wi-Fi, dan Bluetooth dapat terhubung?', 'Koneksi berfungsi', 'Ada masalah jaringan atau koneksi'],
+            ['activation_lock', 'security', 'Apakah perangkat bebas dari Activation Lock (iCloud/FRP), akun leasing/pinjol, dan profil MDM?', 'Bebas akun & siap reset pabrik', 'Masih terkunci akun, FRP, pinjol, atau leasing'],
+            ['network_condition', 'connectivity', 'Apakah SIM, Wi-Fi, dan Bluetooth berfungsi serta IMEI resmi bebas blokir sinyal?', 'Sinyal & IMEI resmi normal permanen', 'IMEI terblokir, sinyal pancingan, atau WiFi Only'],
             ['liquid_damage', 'physical', 'Apakah ada indikasi bekas cairan atau korosi?', 'Tidak ada indikasi cairan', 'Ada indikasi cairan atau korosi'],
             ['button_condition', 'controls', 'Apakah tombol daya, volume, dan kontrol utama berfungsi?', 'Tombol berfungsi', 'Ada tombol yang tidak berfungsi'],
         ];
@@ -75,7 +75,7 @@ class ExpertSystemSeeder extends Seeder
             $facts[$normalCode] = $this->fact($normalCode, $normalLabel);
             $facts[$issueCode] = $this->fact($issueCode, $issueLabel);
 
-            $question = Question::firstOrCreate(
+            $question = Question::updateOrCreate(
                 ['code' => $code],
                 [
                     'inspection_category_id' => $categories[$categorySlug]->id,
@@ -85,11 +85,11 @@ class ExpertSystemSeeder extends Seeder
             );
             $questions[$code] = $question;
 
-            QuestionOption::firstOrCreate(
+            QuestionOption::updateOrCreate(
                 ['question_id' => $question->id, 'code' => 'normal'],
                 ['fact_id' => $facts[$normalCode]->id, 'label' => $normalLabel, 'value' => 'normal']
             );
-            QuestionOption::firstOrCreate(
+            QuestionOption::updateOrCreate(
                 ['question_id' => $question->id, 'code' => 'issue'],
                 ['fact_id' => $facts[$issueCode]->id, 'label' => $issueLabel, 'value' => 'issue']
             );
