@@ -7,8 +7,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Device extends Model
 {
+    public const SOURCE_LEGACY = 'legacy';
+
+    public const SOURCE_MOBILE_API = 'mobile_api';
+
+    public const SOURCE_GEMINI = 'gemini';
+
+    public const SOURCE_MANUAL = 'manual';
+
     protected $fillable = [
         'mobile_api_id',
+        'catalog_key',
+        'data_source',
         'name',
         'manufacturer_name',
         'device_type',
@@ -23,6 +33,9 @@ class Device extends Model
         'battery_capacity',
         'hardware',
         'image_url',
+        'specification_sources',
+        'capabilities',
+        'specifications_verified_at',
     ];
 
     protected function casts(): array
@@ -38,6 +51,9 @@ class Device extends Model
             'camera' => 'json',
             'battery_capacity' => 'json',
             'hardware' => 'json',
+            'specification_sources' => 'array',
+            'capabilities' => 'array',
+            'specifications_verified_at' => 'datetime',
         ];
     }
 
@@ -63,5 +79,22 @@ class Device extends Model
             ->unique()
             ->values()
             ->all();
+    }
+
+    public function isAiGenerated(): bool
+    {
+        return $this->data_source === self::SOURCE_GEMINI;
+    }
+
+    public function hasVerifiedSpecifications(): bool
+    {
+        return $this->specifications_verified_at !== null;
+    }
+
+    public function supportsCapability(string $capability): ?bool
+    {
+        $value = data_get($this->capabilities, $capability);
+
+        return is_bool($value) ? $value : null;
     }
 }
