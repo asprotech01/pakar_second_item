@@ -43,7 +43,16 @@
                     $marketValue = $selectedDevice->marketValues->first(fn ($marketValue) => $marketValue->condition === 'baik');
                 @endphp
                 @if ($marketValue)
-                    <p class="catalog-market-estimate">
+                @if ($marketValue->data_source === 'gemini')
+                <small class="catalog-ai-disclaimer">
+                    Estimasi Gemini AI — belum terverifikasi.
+
+                    @if ($marketValue->isExpired())
+                        Estimasi telah kedaluwarsa.
+                    @endif
+                </small>
+            @endif
+                                <p class="catalog-market-estimate">
                         Estimasi pasar kondisi baik ({{ $marketValue->storage_variant ?: 'semua storage' }}):
                         Rp {{ number_format((float) $marketValue->market_price_min, 0, ',', '.') }} –
                         Rp {{ number_format((float) $marketValue->market_price_max, 0, ',', '.') }}
@@ -119,7 +128,9 @@
                             $deviceName = is_scalar($device['name']) ? (string) $device['name'] : '';
                             $manufacturerName = is_scalar($device['manufacturer_name']) ? (string) $device['manufacturer_name'] : '';
                             $deviceType = is_scalar($device['device_type']) ? (string) $device['device_type'] : '';
-                            $isSaved = in_array($device['mobile_api_id'], $savedMobileApiIds, true);
+                            $isSaved = $device['is_saved'] ?? false;
+                            $isAiGenerated = ($device['data_source'] ?? null) === 'gemini';
+                            $marketValues = $device['market_values'] ?? [];
                             $imageUrl = $device['image_url'];
                             $hardware = $device['hardware'];
                             $formatPreviewValue = function (mixed $value) use (&$formatPreviewValue): string {
@@ -194,16 +205,44 @@
                                 <p class="eyebrow">{{ $manufacturerName !== '' ? $manufacturerName : 'Merek tidak tersedia' }} <span class="eyebrow-rule"></span> {{ $deviceType !== '' ? $deviceType : 'Jenis tidak tersedia' }}</p>
                                 <h3>{{ $deviceName !== '' ? $deviceName : 'Nama perangkat tidak tersedia' }}</h3>
                                 <p class="catalog-device-model">{{ $formatPreviewValue($device['model_numbers']) ?: 'Model tidak tersedia' }}</p>
-                                @if ($device['mobile_api_id'] !== null && filled($deviceName))
-                                    @if ($isSaved)
-                                        <button class="button button-quiet" type="button" disabled>Sudah tersimpan</button>
-                                    @else
-                                        <button class="button button-dark" type="button" data-open-device-preview="device-preview-{{ $loop->index }}" aria-haspopup="dialog" aria-controls="device-preview-{{ $loop->index }}">Lihat Preview <span aria-hidden="true">→</span></button>
-                                    @endif
+                                @if ($isAiGenerated)
+                                    <small class="catalog-ai-badge">
+                                        Estimasi Gemini AI
+                                    </small>
+                                @elseif ($isSaved)
+                                    <small class="catalog-ai-badge">
+                                        Katalog lokal
+                                    </small>
                                 @endif
+                            @if (filled($deviceName))
+                                @if ($isSaved)
+                                    <form method="POST" action="{{ route('devices.select') }}">
+                                        @csrf
+
+                                        <input type="hidden"
+                                            name="selection_key"
+                                            value="{{ $device['selection_key'] }}">
+
+                                        <button class="button button-dark" type="submit">
+                                            Pilih Perangkat
+                                            <span aria-hidden="true">→</span>
+                                        </button>
+                                    </form>
+                                @else
+                                    <button class="button button-dark"
+                                            type="button"
+                                            data-open-device-preview="device-preview-{{ $loop->index }}"
+                                            aria-haspopup="dialog"
+                                            aria-controls="device-preview-{{ $loop->index }}">
+                                        Lihat Preview
+                                        <span aria-hidden="true">→</span>
+                                    </button>
+                                @endif
+                            @endif
+
                             </div>
                         </article>
-                        @if ($device['mobile_api_id'] !== null && filled($deviceName) && ! $isSaved)
+                        @if (filled($deviceName) && ! $isSaved)
                             <dialog class="catalog-preview-dialog" id="device-preview-{{ $loop->index }}" aria-labelledby="device-preview-title-{{ $loop->index }}">
                                 <div class="catalog-preview-content">
                                     <div class="catalog-preview-heading">
@@ -244,12 +283,57 @@
                                             </div>
                                         @endif
                                     </dl>
+
+                                    @if ($isAiGenerated)
+                                        <section class="catalog-ai-estimation">
+                                            <p class="eyebrow">
+                                                ESTIMASI EKONOMIS AI
+                                            </p>
+
+                                            <h3>Estimasi Harga HP Bekas</h3>
+
+                                            @forelse ($marketValues as $marketValue)
+                                                <div class="catalog-ai-price-row">
+                                                    <strong>
+                                                        {{ $marketValue['storage_variant'] }}
+                                                    </strong>
+
+                                                    <p>
+                                                        Rp {{ number_format(
+                                                            (float) $marketValue['market_price_min'],
+                                                            0, ',', '.'
+                                                        ) }}
+                                                        –
+                                                        Rp {{ number_format(
+                                                            (float) $marketValue['market_price_max'],
+                                                            0, ',', '.'
+                                                        ) }}
+                                                    </p>
+
+                                                    <small>Kondisi baik</small>
+                                                </div>
+                                            @empty
+                                                <p>
+                                                    Estimasi harga belum tersedia.
+                                                </p>
+                                            @endforelse
+
+                                            <small class="catalog-ai-disclaimer">
+                                                Spesifikasi dan estimasi harga dihasilkan
+                                                oleh Gemini AI berdasarkan pengetahuan umum.
+                                                Data belum diverifikasi terhadap sumber resmi
+                                                maupun harga pasar terkini.
+                                            </small>
+                                        </section>
+                                    @endif
+
                                     <div class="catalog-preview-actions">
                                         <button class="button button-quiet" type="button" data-close-device-preview>Kembali</button>
                                         <form method="POST" action="{{ route('devices.select') }}">
                                             @csrf
-                                            <input type="hidden" name="mobile_api_id" value="{{ $device['mobile_api_id'] }}">
-                                            <input type="hidden" name="name" value="{{ $deviceName }}">
+                                            <input type="hidden"
+                                                    name="selection_key"
+                                                    value="{{ $device['selection_key'] }}">
                                             <button class="button button-dark" type="submit">Simpan ke Katalog <span aria-hidden="true">→</span></button>
                                         </form>
                                     </div>

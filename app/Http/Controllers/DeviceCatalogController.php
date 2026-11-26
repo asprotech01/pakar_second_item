@@ -4,115 +4,275 @@ namespace App\Http\Controllers;
 
 use App\Models\Device;
 use App\Models\DeviceType;
-use App\Services\MobileApiService;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
+use App\Services\AI\AiDeviceCatalogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
-use InvalidArgumentException;
-use LogicException;
-use UnexpectedValueException;
 
 class DeviceCatalogController extends Controller
 {
     public function index(): View
     {
-        return view('devices.index', [
-            'searchResults' => [],
-            'searchedName' => '',
-            'savedMobileApiIds' => [],
-            'selectedDevice' => Device::query()->with('marketValues')->find(session('selected_device_id')),
-            'savedDevices' => Device::query()->with('marketValues')->latest()->paginate(9),
-            'deviceTypes' => DeviceType::query()->where('is_active', true)->orderBy('platform')->get(),
-        ]);
+        return $this->catalogView(
+            selectedDevice: Device::query()
+                ->with('marketValues')
+                ->find(session('selected_device_id'))
+        );
     }
 
-    public function search(Request $request, MobileApiService $mobileApiService): View|RedirectResponse
-    {
+    public function search(
+        Request $request,
+        AiDeviceCatalogService $catalog
+    ): View|RedirectResponse {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
         ]);
 
-        try {
-            $searchResults = $mobileApiService->searchDevices($validated['name']);
-        } catch (ConnectionException|RequestException|LogicException|UnexpectedValueException $exception) {
-            Log::warning('MobileAPI device search failed.', ['exception' => $exception]);
+        $name = trim($validated['name']);
 
+        $localDevices = Device::query()
+            ->with('marketValues')
+            ->where(function ($query) use ($name) {
+                $query->where('name', 'like', '%' . $name . '%')
+                    ->orWhere(
+                        'manufacturer_name',
+                        'like',
+                        '%' . $name . '%'
+                    )
+                    ->orWhere(
+                        'catalog_key',
+                        'like',
+                        '%' . Str::slug($name) . '%'
+                    )
+                    ->orWhereRaw(
+                        "LOWER(CONCAT(COALESCE(manufacturer_name, ''), ' ', name)) LIKE ?",
+                        ['%' . Str::lower($name) . '%']
+                    );
+            })
+            ->limit(20)
+            ->get();
+
+        if ($localDevices->isNotEmpty()) {
+            $results = $localDevices
+                ->map(function (Device $device) {
+                    return array_merge($device->toArray(), [
+                        'selection_key' => 'local:' . $device->id,
+                        'is_saved' => true,
+                    ]);
+                })
+                ->all();
+
+            return $this->catalogView(
+                searchResults: $results,
+                searchedName: $name
+            );
+        }
+
+        $result = $catalog->searchDevices($name);
+
+        if ($result['status'] !== 'available') {
             return redirect()
                 ->route('devices.index')
                 ->withInput()
-                ->withErrors(['catalog' => 'Katalog perangkat sedang tidak dapat diakses. Coba lagi beberapa saat.']);
+                ->withErrors([
+                    'catalog' => 'Pencarian AI sedang tidak tersedia. '
+                        . 'Silakan coba kembali beberapa saat.',
+                ]);
         }
 
-        return view('devices.index', [
-            'searchResults' => $searchResults,
-            'searchedName' => $validated['name'],
-            'savedMobileApiIds' => Device::query()
-                ->whereIn('mobile_api_id', collect($searchResults)->pluck('mobile_api_id')->filter()->all())
-                ->pluck('mobile_api_id')
-                ->all(),
-            'selectedDevice' => null,
-            'savedDevices' => Device::query()->with('marketValues')->latest()->paginate(9),
-            'deviceTypes' => DeviceType::query()->where('is_active', true)->orderBy('platform')->get(),
+        $results = collect($result['devices'])
+            ->map(function (array $device) {
+                return array_merge($device, [
+                    'selection_key' => 'ai:' . $device['catalog_key'],
+                    'is_saved' => false,
+                ]);
+            })
+            ->values()
+            ->all();
+
+        // Simpan hasil pencarian di server.
+        // Jangan menerima spesifikasi dan harga dari browser.
+        $request->session()->put('catalog_ai_results', [
+            'devices' => $results,
+            'expires_at' => now()->addMinutes(30)->timestamp,
         ]);
+
+        return $this->catalogView(
+            searchResults: $results,
+            searchedName: $name
+        );
     }
 
-    public function select(Request $request, MobileApiService $mobileApiService): RedirectResponse
+    public function select(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'mobile_api_id' => ['required', 'string', 'max:100'],
-            'name' => ['required', 'string', 'max:100'],
+            'selection_key' => [
+                'required',
+                'string',
+                'max:255',
+            ],
         ]);
 
-        $existingDevice = Device::query()
-            ->where('mobile_api_id', $validated['mobile_api_id'])
-            ->first();
+        $selectionKey = $validated['selection_key'];
 
-        if ($existingDevice !== null) {
-            return redirect()
-                ->route('devices.index')
-                ->with('selected_device_id', $existingDevice->id)
-                ->with('status', 'Perangkat ini sudah tersimpan di katalog.');
+        if (Str::startsWith($selectionKey, 'local:')) {
+            $id = Str::after($selectionKey, 'local:');
+
+            if (! ctype_digit($id)) {
+                return $this->selectionFailed();
+            }
+
+            $device = Device::query()->find($id);
+
+            if (! $device) {
+                return $this->selectionFailed();
+            }
+
+            return $this->selected(
+                $device,
+                'Perangkat berhasil dipilih.'
+            );
         }
 
-        try {
-            $searchResults = $mobileApiService->searchDevices($validated['name']);
-        } catch (ConnectionException|RequestException|LogicException|UnexpectedValueException $exception) {
-            Log::warning('MobileAPI device selection lookup failed.', ['exception' => $exception]);
-
-            return redirect()
-                ->route('devices.index')
-                ->withInput()
-                ->withErrors(['catalog' => 'Katalog perangkat sedang tidak dapat diakses. Coba lagi beberapa saat.']);
+        if (! Str::startsWith($selectionKey, 'ai:')) {
+            return $this->selectionFailed();
         }
 
-        $selectedDeviceData = collect($searchResults)->first(
-            fn (array $device): bool => $device['mobile_api_id'] === $validated['mobile_api_id']
+        $sessionData = $request->session()->get(
+            'catalog_ai_results',
+            []
         );
 
-        if ($selectedDeviceData === null) {
-            return redirect()
-                ->route('devices.index')
-                ->withInput()
-                ->withErrors(['catalog' => 'Perangkat tidak lagi tersedia dari katalog. Silakan cari ulang.']);
+        if (
+            ($sessionData['expires_at'] ?? 0)
+            < now()->timestamp
+        ) {
+            return $this->selectionFailed();
         }
 
-        try {
-            $device = $mobileApiService->saveDevice($selectedDeviceData);
-        } catch (InvalidArgumentException $exception) {
-            Log::warning('MobileAPI device selection returned incomplete device data.', ['exception' => $exception]);
+        $selectedData = collect(
+            $sessionData['devices'] ?? []
+        )->first(
+            fn (array $device) =>
+                $device['selection_key'] === $selectionKey
+        );
 
-            return redirect()
-                ->route('devices.index')
-                ->withInput()
-                ->withErrors(['catalog' => 'Data perangkat tidak lengkap sehingga tidak dapat disimpan.']);
+        if (! $selectedData) {
+            return $this->selectionFailed();
         }
 
+        $device = DB::transaction(function () use ($selectedData) {
+            $existingDevice = Device::query()
+                ->where(
+                    'catalog_key',
+                    $selectedData['catalog_key']
+                )
+                ->first();
+
+            if ($existingDevice) {
+                return $existingDevice;
+            }
+
+            // Cegah duplikasi dengan perangkat katalog lama.
+            $existingDevice = Device::query()
+                ->whereRaw(
+                    'LOWER(manufacturer_name) = ?',
+                    [Str::lower($selectedData['manufacturer_name'])]
+                )
+                ->where(function ($query) use ($selectedData) {
+                    $query->whereRaw(
+                        'LOWER(name) = ?',
+                        [Str::lower($selectedData['name'])]
+                    )->orWhereRaw(
+                        'LOWER(name) = ?',
+                        [Str::lower(
+                            $selectedData['manufacturer_name']
+                            . ' '
+                            . $selectedData['name']
+                        )]
+                    );
+                })
+                ->first();
+
+            if ($existingDevice) {
+                return $existingDevice;
+            }
+
+            $deviceData = collect($selectedData)
+                ->except([
+                    'market_values',
+                    'selection_key',
+                    'is_saved',
+                ])
+                ->all();
+
+            $device = Device::query()->firstOrCreate(
+                [
+                    'catalog_key' => $selectedData['catalog_key'],
+                ],
+                $deviceData
+            );
+
+            if ($device->wasRecentlyCreated) {
+                foreach (
+                    $selectedData['market_values'] ?? []
+                    as $marketValue
+                ) {
+                    $device->marketValues()->create(
+                        $marketValue
+                    );
+                }
+            }
+
+            return $device;
+        });
+
+        return $this->selected(
+            $device,
+            'Perangkat berhasil disimpan ke katalog.'
+        );
+    }
+
+    private function catalogView(
+        array $searchResults = [],
+        string $searchedName = '',
+        ?Device $selectedDevice = null
+    ): View {
+        return view('devices.index', [
+            'searchResults' => $searchResults,
+            'searchedName' => $searchedName,
+            'selectedDevice' => $selectedDevice,
+            'savedDevices' => Device::query()
+                ->with('marketValues')
+                ->latest()
+                ->paginate(9),
+            'deviceTypes' => DeviceType::query()
+                ->where('is_active', true)
+                ->orderBy('platform')
+                ->get(),
+        ]);
+    }
+
+    private function selected(
+        Device $device,
+        string $message
+    ): RedirectResponse {
         return redirect()
             ->route('devices.index')
             ->with('selected_device_id', $device->id)
-            ->with('status', 'Perangkat berhasil disimpan ke katalog.');
+            ->with('status', $message);
+    }
+
+    private function selectionFailed(): RedirectResponse
+    {
+        return redirect()
+            ->route('devices.index')
+            ->withErrors([
+                'catalog' => 'Perangkat tidak tersedia atau '
+                    . 'sesi pencarian telah berakhir. '
+                    . 'Silakan cari ulang.',
+            ]);
     }
 }

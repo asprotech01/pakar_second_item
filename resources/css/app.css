@@ -498,3 +498,75 @@ tbody tr:last-child td { border-bottom: none; }
 .ai-limitations ul { list-style:disc; padding-left:20px; margin:12px 0 0; }
 .ai-meta { font-size:12px; opacity:.8; overflow-wrap:anywhere; }
 @media(max-width:640px) { .ai-report { gap:12px; font-size:14px; } .ai-report p { font-size:14px; } .ai-cost-grid,.ai-factor-grid { grid-template-columns:1fr; } .ai-verdict,.ai-factor,.ai-block { padding:15px; } }
+
+
+/* AI Device Catalog */
+
+.catalog-ai-estimation {
+    margin-top: 20px;
+    margin-bottom: 20px;
+    padding: 20px;
+    border: 1px solid #dbe3ec;
+    border-radius: 12px;
+    background: #f8fafc;
+    color: #1e293b;
+}
+
+.catalog-ai-estimation h3 {
+    margin-top: 8px;
+    margin-bottom: 16px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.catalog-ai-price-row {
+    padding: 12px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.catalog-ai-price-row strong {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.catalog-ai-price-row p {
+    margin: 6px 0;
+    color: #166534;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.catalog-ai-price-row small {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.catalog-ai-disclaimer {
+    display: block;
+    margin-top: 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #64748b;
+}
+
+.catalog-ai-badge {
+    display: inline-block;
+    width: fit-content;
+    margin: 8px 0;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+@media (max-width: 600px) {
+    .catalog-ai-estimation {
+        padding: 14px;
+    }
+
+    .catalog-ai-price-row p {
+        font-size: 15px;
+    }
+}
