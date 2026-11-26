@@ -6,7 +6,9 @@ use App\Models\AssessmentAnswer;
 use App\Models\AssessmentSession;
 use App\Models\Device;
 use App\Models\DeviceType;
+use App\Models\MarketValue;
 use App\Models\Question;
+use App\Services\AiEvaluationService;
 use App\Services\ExpertSystem\ExpertEvaluationService;
 use App\Services\MarketValueService;
 use App\Services\PurchaseEvaluationService;
@@ -218,7 +220,8 @@ class AssessmentController extends Controller
         RepairCostService $repairCostService,
         PurchaseEvaluationService $purchaseEvaluationService,
         MarketValueService $marketValueService,
-        PurchaseRecommendationService $purchaseRecommendationService
+        PurchaseRecommendationService $purchaseRecommendationService,
+        AiEvaluationService $aiEvaluationService
     ): View|RedirectResponse {
         abort_unless($request->user()?->id === $assessmentSession->user_id || $request->user()?->isAdmin(), 403);
 
@@ -228,6 +231,78 @@ class AssessmentController extends Controller
             return redirect()->route('assessments.show', $assessmentSession);
         }
 
+        $purchaseData = $this->purchaseEvaluationData(
+            $assessmentSession,
+            $repairCostService,
+            $purchaseEvaluationService,
+            $marketValueService,
+            $purchaseRecommendationService
+        );
+
+        return view('assessments.result', [
+            'assessmentSession' => $assessmentSession,
+            'repairCostEstimates' => $purchaseData['repairCostEstimates'],
+            'marketValue' => $purchaseData['marketValue'],
+            'purchaseEvaluation' => $purchaseData['purchaseEvaluation'],
+            'purchaseRecommendation' => $purchaseData['purchaseRecommendation'],
+            'aiEvaluation' => $request->session()->get('aiEvaluation'),
+            'aiProviderName' => $aiEvaluationService->getProviderName(),
+        ]);
+    }
+
+    public function requestAiAnalysis(
+        Request $request,
+        AssessmentSession $assessmentSession,
+        RepairCostService $repairCostService,
+        PurchaseEvaluationService $purchaseEvaluationService,
+        MarketValueService $marketValueService,
+        PurchaseRecommendationService $purchaseRecommendationService,
+        AiEvaluationService $aiEvaluationService
+    ): RedirectResponse {
+        abort_unless($request->user()?->id === $assessmentSession->user_id || $request->user()?->isAdmin(), 403);
+
+        $assessmentSession->load(['deviceType', 'device.marketValues', 'result.primaryConclusion']);
+
+        if ($assessmentSession->result === null) {
+            return redirect()->route('assessments.show', $assessmentSession);
+        }
+
+        $purchaseData = $this->purchaseEvaluationData(
+            $assessmentSession,
+            $repairCostService,
+            $purchaseEvaluationService,
+            $marketValueService,
+            $purchaseRecommendationService
+        );
+        $aiEvaluation = $aiEvaluationService->analyze(
+            $assessmentSession,
+            $assessmentSession->result,
+            $purchaseData['purchaseEvaluation'],
+            $purchaseData['repairCostEstimates'],
+            $purchaseData['marketValue'],
+            $purchaseData['purchaseRecommendation']
+        );
+
+        return redirect()
+            ->route('assessments.result', $assessmentSession)
+            ->with('aiEvaluation', $aiEvaluation);
+    }
+
+    /**
+     * @return array{
+     *     repairCostEstimates: array<string, mixed>,
+     *     marketValue: ?MarketValue,
+     *     purchaseEvaluation: array<string, mixed>,
+     *     purchaseRecommendation: array<string, mixed>
+     * }
+     */
+    private function purchaseEvaluationData(
+        AssessmentSession $assessmentSession,
+        RepairCostService $repairCostService,
+        PurchaseEvaluationService $purchaseEvaluationService,
+        MarketValueService $marketValueService,
+        PurchaseRecommendationService $purchaseRecommendationService
+    ): array {
         $repairCostEstimates = $repairCostService->estimatesFor($assessmentSession->result);
         $marketValue = $assessmentSession->device === null
             ? null
@@ -240,8 +315,7 @@ class AssessmentController extends Controller
             $repairCostEstimates
         );
 
-        return view('assessments.result', [
-            'assessmentSession' => $assessmentSession,
+        return [
             'repairCostEstimates' => $repairCostEstimates,
             'marketValue' => $marketValue,
             'purchaseEvaluation' => $purchaseEvaluation,
@@ -250,7 +324,7 @@ class AssessmentController extends Controller
                 $purchaseEvaluation,
                 $marketValue
             ),
-        ]);
+        ];
     }
 
     private function questionsFor(AssessmentSession $assessmentSession)

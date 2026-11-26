@@ -41,6 +41,22 @@ php artisan boost:install
 
 Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
 
+## OpenRouter assessment analysis
+
+The assessment result page can include an optional AI second opinion based on the already-computed technical and economic results. Configure these server-side environment variables to enable it:
+
+- `OPENROUTER_API_KEY`: secret API key; keep it out of source control and browser code.
+- `OPENROUTER_MODEL`: model identifier; defaults to `openai/gpt-4o-mini`.
+- `OPENROUTER_BASE_URL`: OpenRouter API base URL; defaults to `https://openrouter.ai/api/v1`.
+- `OPENROUTER_CONNECT_TIMEOUT`: connection timeout in seconds; defaults to `2`.
+- `OPENROUTER_TIMEOUT`: total request timeout in seconds; defaults to `20` (allowed range: connection timeout to `60`).
+
+The result view does not call OpenRouter automatically. The user must submit the “Minta analisis AI” form to request an analysis; this sends the existing assessment context to OpenRouter, then validates ordinary JSON text on the server (optionally accepting a JSON code fence). Valid output is cached for 24 hours using the assessment context, prompt version, and configured model; rate limits are cached for five minutes, timeouts for one minute, and invalid responses or other connection failures for 30 seconds. Numeric claims are accepted only when present in the assessment context. The AI analysis is supplementary and never changes the expert-system result or purchase recommendation. If OpenRouter is unavailable, the deterministic result remains available.
+
+The default model was changed to `openai/gpt-4o-mini` to reduce latency for a lightweight second-opinion summary. If a provider or model is slow, lower the context size or increase the timeout only after validating live latency.
+
+The AI vocabulary is separate from application labels: `LAYAK` can align with `POTENTIALLY_WORTHWHILE` or `WORTHWHILE_WITH_REPAIRS`; `BERSYARAT` can align with `WORTHWHILE_WITH_REPAIRS`, `NEGOTIATE_OR_REVIEW`, or `INSUFFICIENT_INFORMATION`; `TIDAK LAYAK` can align with `NOT_ECONOMICALLY_ATTRACTIVE`. Missing checks, blockers, and incomplete economic data require `REVIEW_REQUIRED` in the displayed consistency status.
+
 ## Contributing
 
 Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).

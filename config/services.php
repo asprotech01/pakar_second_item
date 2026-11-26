@@ -39,4 +39,24 @@ return [
         'base_url' => env('MOBILE_API_BASE_URL', 'https://api.mobileapi.dev'),
         'key' => env('MOBILE_API_KEY'),
     ],
+
+    'ai' => [
+        'provider' => env('AI_PROVIDER', 'gemini'),
+    ],
+
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash'),
+        'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+        'connect_timeout' => (int) env('GEMINI_CONNECT_TIMEOUT', 3),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 20),
+    ],
+
+    'openrouter' => [
+        'api_key' => env('OPENROUTER_API_KEY'),
+        'model' => env('OPENROUTER_MODEL', 'openai/gpt-4o-mini'),
+        'base_url' => env('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1'),
+        'connect_timeout' => (int) env('OPENROUTER_CONNECT_TIMEOUT', 2),
+        'timeout' => (int) env('OPENROUTER_TIMEOUT', 20),
+    ],
 ];

@@ -296,6 +296,133 @@
         </section>
     @endif
 
+    <section class="report-section ai-evaluation-section">
+        @php
+            $currentAiProvider = ($aiEvaluation['provider_name'] ?? null) ?: ($aiProviderName ?? 'OpenRouter');
+        @endphp
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">ANALISIS TAMBAHAN <span class="eyebrow-rule"></span></p>
+                <h2>Analisis AI {{ $currentAiProvider }}</h2>
+            </div>
+            <span class="source-tag">Pendapat tambahan · bukan pengganti hasil sistem</span>
+        </div>
+
+        @if ($aiEvaluation === null)
+            <p>Analisis AI bersifat opsional. Jika diminta, ringkasan hasil asesmen akan dikirim ke {{ $currentAiProvider }} untuk mendapatkan pendapat tambahan.</p>
+            <form method="POST" action="{{ route('assessments.ai-analysis', $assessmentSession) }}">
+                @csrf
+                <button class="button button-quiet" type="submit">Minta analisis AI</button>
+            </form>
+        @elseif ($aiEvaluation['status'] === 'available')
+            @php
+                $aiAssessmentLabels = [
+                    'POTENTIALLY_WORTHWHILE' => 'Berpotensi layak',
+                    'WORTHWHILE_WITH_REPAIRS' => 'Layak dibeli dengan catatan perbaikan',
+                    'NEGOTIATE_OR_REVIEW' => 'Negosiasi atau tinjau ulang',
+                    'NOT_ECONOMICALLY_ATTRACTIVE' => 'Kurang menarik secara ekonomi',
+                    'INSUFFICIENT_INFORMATION' => 'Informasi belum cukup',
+                    'REVIEW_REQUIRED' => 'Perlu tinjauan',
+                ];
+                $aiConsistencyLabels = [
+                    'AGREES' => 'Sejalan dengan hasil sistem',
+                    'DISAGREES' => 'Berbeda dari hasil sistem — perlu ditinjau',
+                    'REVIEW_REQUIRED' => 'Perlu tinjauan manusia',
+                ];
+                $aiAnalysis = $aiEvaluation['analysis'];
+            @endphp
+            @php
+                $aiTone = match ($aiAnalysis['overall_assessment']) {
+                    'POTENTIALLY_WORTHWHILE' => 'positive',
+                    'NOT_ECONOMICALLY_ATTRACTIVE' => 'negative',
+                    default => 'caution',
+                };
+                $rupiah = static fn ($value) => 'Rp' . number_format((float) $value, 0, ',', '.');
+                $range = static fn ($min, $max) => $min === null || $max === null ? 'Belum tersedia' : $rupiah($min) . ' – ' . $rupiah($max);
+                $aiCosts = [
+                    'Harga penawaran' => $purchaseEvaluation['has_purchase_price'] ? $rupiah($purchaseEvaluation['purchase_price']) : 'Belum tersedia',
+                    'Estimasi perbaikan' => $purchaseEvaluation['has_repair_estimate'] ? $range($purchaseEvaluation['repair_cost_min'], $purchaseEvaluation['repair_cost_max']) : 'Belum tersedia',
+                    'Total estimasi pengeluaran' => $range($purchaseEvaluation['effective_cost_min'], $purchaseEvaluation['effective_cost_max']),
+                    'Kisaran harga pasar' => $marketValue ? $range($marketValue->market_price_min, $marketValue->market_price_max) : 'Belum tersedia',
+                ];
+                // Format only known monetary amounts, after AI validation.
+                $moneyMap = [];
+                foreach ([$purchaseEvaluation['purchase_price'] ?? null, $purchaseEvaluation['repair_cost_min'] ?? null, $purchaseEvaluation['repair_cost_max'] ?? null, $purchaseEvaluation['effective_cost_min'] ?? null, $purchaseEvaluation['effective_cost_max'] ?? null, $marketValue?->market_price_min, $marketValue?->market_price_max] as $amount) {
+                    if (is_numeric($amount) && (float) $amount >= 1000 && floor((float) $amount) === (float) $amount) {
+                        $moneyMap[number_format((float) $amount, 0, '.', '')] = $rupiah($amount);
+                    }
+                }
+                $formatAi = static fn ($text) => preg_replace_callback('/(?<![\p{L}\d.,])(?:Rp\s*)?(\d+)(?:\.00)?(?![\p{L}\d]|[.,]\d)/iu', static fn ($m) => $moneyMap[$m[1]] ?? $m[0], $text);
+            @endphp
+            <article class="ai-report">
+                <header class="ai-verdict ai-tone-{{ $aiTone }}">
+                    <div class="ai-verdict-top">
+                        <div><p class="eyebrow">REKOMENDASI PEMBELIAN</p><h3>{{ $aiAssessmentLabels[$aiAnalysis['overall_assessment']] }}</h3></div>
+                        <span class="ai-consistency {{ $aiAnalysis['consistency_status'] === 'AGREES' ? 'ai-agrees' : '' }}">{{ $aiConsistencyLabels[$aiAnalysis['consistency_status']] }}</span>
+                    </div>
+                    <p>{{ $formatAi($aiAnalysis['summary']) }}</p>
+                </header>
+                <section class="ai-block">
+                    <h4>Apakah harganya sepadan?</h4>
+                    <div class="ai-cost-grid">
+                        @foreach ($aiCosts as $label => $value)
+                            <div class="ai-cost"><span>{{ $label }}</span><strong>{{ $value }}</strong></div>
+                        @endforeach
+                    </div>
+                    <p class="ai-data-note">Rincian biaya berasal dari hasil sistem, bukan perkiraan baru AI.</p>
+                    <p>{{ $formatAi($aiAnalysis['economic_analysis']) }}</p>
+                </section>
+                <section class="ai-block">
+                    <h4>Bagaimana kondisi perangkat ini?</h4>
+                    <p>{{ $formatAi($aiAnalysis['technical_analysis']) }}</p>
+                </section>
+                <div class="ai-factor-grid">
+                    @foreach (['supporting_factors' => ['Kelebihan perangkat', 'positive', '✓'], 'concerns' => ['Kekurangan dan risiko', 'caution', '!'], 'missing_information' => ['Informasi yang belum tersedia', 'neutral', '?']] as $key => [$heading, $tone, $symbol])
+                        @if (! empty($aiAnalysis[$key]))
+                            <section class="ai-factor ai-tone-{{ $tone }}">
+                                <h4>{{ $heading }}</h4>
+                                <ul>@foreach ($aiAnalysis[$key] as $item)<li><span aria-hidden="true">{{ $symbol }}</span><span>{{ $formatAi($item) }}</span></li>@endforeach</ul>
+                            </section>
+                        @endif
+                    @endforeach
+                </div>
+                @if (! empty($aiAnalysis['recommended_actions']))
+                    <section class="ai-block"><h4>Saran sebelum membeli</h4><ol class="ai-steps">
+                        @foreach ($aiAnalysis['recommended_actions'] as $item)<li><span aria-hidden="true">{{ $loop->iteration }}</span><span>{{ $formatAi($item) }}</span></li>@endforeach
+                    </ol></section>
+                @endif
+                @if (! empty($aiAnalysis['limitations']))
+                    <details class="ai-limitations"><summary>Catatan dan batasan analisis</summary><ul>@foreach ($aiAnalysis['limitations'] as $item)<li>{{ $formatAi($item) }}</li>@endforeach</ul></details>
+                @endif
+                <footer class="ai-meta">{{ $currentAiProvider }} · {{ $aiEvaluation['model'] }} @if (! empty($aiEvaluation['generated_at'])) · {{ $aiEvaluation['generated_at'] }} @endif</footer>
+            </article>
+        @else
+            @php
+                $aiUnavailableMessages = [
+                    'not_configured' => "Analisis AI belum tersedia. Konfigurasikan kredensial {$currentAiProvider} di server untuk mengaktifkannya.",
+                    'rate_limited' => "{$currentAiProvider} sedang membatasi permintaan. Hasil sistem pakar dan evaluasi ekonomi tetap tersedia.",
+                    'provider_error' => "{$currentAiProvider} tidak dapat menyelesaikan analisis saat ini. Hasil deterministik tetap tersedia.",
+                    'network_error' => "{$currentAiProvider} tidak dapat dijangkau atau waktu permintaan habis. Hasil deterministik tetap tersedia.",
+                    'timeout' => 'Analisis AI melewati batas waktu tunggu. Coba muat ulang halaman sebentar lagi; hasil deterministik tetap tersedia.',
+                    'invalid_response' => "{$currentAiProvider} mengembalikan respons yang tidak dapat digunakan. Hasil deterministik tetap tersedia.",
+                    'invalid_format' => "Format JSON dari {$currentAiProvider} tidak terbaca. Tunggu sebentar lalu coba lagi; hasil deterministik tetap tersedia.",
+                    'invalid_schema' => "{$currentAiProvider} belum mengembalikan semua bagian analisis yang diwajibkan. Tunggu sebentar lalu coba lagi; hasil deterministik tetap tersedia.",
+                    'unsupported_numeric_claim' => 'Respons AI memuat angka yang tidak tersedia dalam hasil asesmen, sehingga ditolak. Hasil deterministik tetap tersedia.',
+                    'unsupported_reference' => 'Respons AI menyebut kode temuan yang tidak tercatat pada asesmen, sehingga ditolak.',
+                    'unsupported_claim' => 'Respons AI memuat klaim yang tidak dapat diverifikasi dari hasil asesmen, sehingga ditolak.',
+                    'invalid_context' => 'Konteks analisis tidak dapat disiapkan. Hasil deterministik tetap tersedia.',
+                    'invalid_configuration' => "Pengaturan timeout {$currentAiProvider} tidak valid. Hasil deterministik tetap tersedia.",
+                    'analysis_in_progress' => 'Analisis AI untuk asesmen ini sedang diproses. Muat ulang halaman beberapa saat lagi.',
+                ];
+            @endphp
+            <p role="status">{{ $aiUnavailableMessages[$aiEvaluation['reason']] ?? 'Analisis AI sementara tidak tersedia. Hasil deterministik tetap tersedia.' }}</p>
+            <form method="POST" action="{{ route('assessments.ai-analysis', $assessmentSession) }}">
+                @csrf
+                <button class="button button-quiet" type="submit">Coba analisis AI lagi</button>
+            </form>
+        @endif
+    </section>
+
     @if (! empty($purchaseRecommendation['buyer_safety_checklist']))
         <section class="report-section buyer-checklist-section" style="margin-top: 28px;">
             <div class="section-heading">

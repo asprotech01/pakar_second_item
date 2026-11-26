@@ -28,6 +28,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/assessments', [AssessmentController::class, 'store'])->name('assessments.store');
     Route::get('/assessments/{assessmentSession}', [AssessmentController::class, 'show'])->name('assessments.show');
     Route::post('/assessments/{assessmentSession}/evaluate', [AssessmentController::class, 'evaluate'])->name('assessments.evaluate');
+    Route::post('/assessments/{assessmentSession}/ai-analysis', [AssessmentController::class, 'requestAiAnalysis'])
+        ->middleware('throttle:5,1')
+        ->name('assessments.ai-analysis');
     Route::get('/assessments/{assessmentSession}/result', [AssessmentController::class, 'result'])->name('assessments.result');
 });
 
