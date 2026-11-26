@@ -52,6 +52,19 @@ return [
         'timeout' => (int) env('GEMINI_TIMEOUT', 20),
     ],
 
+    'tavily' => [
+    'api_key' => env('TAVILY_API_KEY'),
+    'base_url' => env(
+        'TAVILY_BASE_URL',
+        'https://api.tavily.com'
+    ),
+    'timeout' => (int) env('TAVILY_TIMEOUT', 30),
+    'connect_timeout' => (int) env(
+        'TAVILY_CONNECT_TIMEOUT',
+        5
+    ),
+],
+
     'openrouter' => [
         'api_key' => env('OPENROUTER_API_KEY'),
         'model' => env('OPENROUTER_MODEL', 'openai/gpt-4o-mini'),

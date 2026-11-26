@@ -570,3 +570,30 @@ tbody tr:last-child td { border-bottom: none; }
         font-size: 15px;
     }
 }
+.catalog-ai-estimation {
+    background: #1a2532;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+.catalog-ai-estimation h3 {
+    color: #f1f5f9;
+}
+
+.catalog-ai-price-row {
+    border-bottom-color: #334155;
+}
+
+.catalog-ai-price-row p {
+    color: #4ade80;
+}
+
+.catalog-ai-price-row small,
+.catalog-ai-disclaimer {
+    color: #94a3b8;
+}
+
+.catalog-ai-badge {
+    background: #263445;
+    color: #cbd5e1;
+}
