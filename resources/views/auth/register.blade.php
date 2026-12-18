@@ -14,10 +14,6 @@
         <form method="POST" action="{{ route('register') }}" class="auth-form">
             @csrf
 
-            @if ($errors->any())
-                <div class="form-errors" role="alert">{{ $errors->first() }}</div>
-            @endif
-
             <label class="workspace-field">
                 <span>Nama lengkap</span>
                 <input type="text" name="name" value="{{ old('name') }}" required autofocus>

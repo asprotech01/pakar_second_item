@@ -26,16 +26,12 @@
         <div class="inspection-total"><strong>{{ $questions->count() }}</strong><span>PEMERIKSAAN</span></div>
     </section>
 
-    @if ($errors->any())
-        <div class="form-errors" role="alert">{{ $errors->first() }}</div>
-    @endif
-
     <form method="POST" action="{{ route('assessments.evaluate', $assessmentSession) }}" data-inspection-form>
         @csrf
         <div class="inspection-layout">
             <aside class="inspection-rail">
-                <div class="progress-copy"><span data-step-count>01</span><span>/ {{ str_pad((string) $questions->count(), 2, '0', STR_PAD_LEFT) }}</span></div>
-                <div class="progress-track"><span data-progress-bar></span></div>
+                <div class="progress-copy"><span><span data-step-count>01</span><span>/ <span data-step-total>{{ str_pad((string) $questions->count(), 2, '0', STR_PAD_LEFT) }}</span></span></span><span data-progress-status role="status" aria-live="polite">Pemeriksaan 1 dari {{ $questions->count() }}</span></div>
+                <div class="progress-track" role="progressbar" aria-label="Progres pemeriksaan" aria-valuemin="0" aria-valuemax="{{ $questions->count() }}" aria-valuenow="1"><span data-progress-bar></span></div>
                 <p class="rail-label">BAGIAN PEMERIKSAAN</p>
                 <ol class="category-list">
                     @foreach ($categories as $categoryName => $categoryQuestions)

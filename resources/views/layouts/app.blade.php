@@ -27,6 +27,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
+    @include('layouts.partials.notifications')
     <div class="app-shell">
         <header class="topbar">
             <a class="brand" href="{{ route('dashboard') }}" aria-label="Tilik, beranda">

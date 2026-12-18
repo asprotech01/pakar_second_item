@@ -1,6 +1,73 @@
 import './theme-toggle';
+import Swal from 'sweetalert2';
+import 'sweetalert2/dist/sweetalert2.min.css';
+
+const showTilikNotification = (notification) => {
+	const isDark = document.documentElement.classList.contains('dark');
+	const iconColors = {
+		success: '#10b981',
+		error: '#ef4444',
+		warning: '#f59e0b',
+		info: '#38bdf8',
+	};
+
+	return Swal.fire({
+		toast: false,
+		position: 'center',
+		icon: notification.icon,
+		title: notification.title,
+		text: notification.text,
+		background: isDark ? '#111a24' : '#fffefa',
+		color: isDark ? '#e8edf2' : '#26332d',
+		iconColor: iconColors[notification.icon] ?? iconColors.info,
+		showConfirmButton: false,
+		showCloseButton: true,
+		timer: 4500,
+		timerProgressBar: true,
+		customClass: {
+			container: 'tilik-swal-container',
+			popup: 'tilik-swal-popup',
+			title: 'tilik-swal-title',
+			htmlContainer: 'tilik-swal-text',
+			timerProgressBar: 'tilik-swal-progress',
+			closeButton: 'tilik-swal-close',
+		},
+		showClass: { popup: 'swal2-show tilik-swal-show' },
+		hideClass: { popup: 'swal2-hide tilik-swal-hide' },
+	});
+};
 
 document.addEventListener('DOMContentLoaded', () => {
+	const notificationPayload = document.querySelector('[data-swal-payload]');
+	if (notificationPayload) {
+		try {
+			showTilikNotification(JSON.parse(notificationPayload.dataset.swalPayload));
+		} catch {
+			// Ignore malformed flash data rather than interrupting page interactions.
+		}
+		notificationPayload.remove();
+	}
+
+	document.querySelectorAll('form[data-loading-form]').forEach((form) => {
+		form.addEventListener('submit', (event) => {
+			if (form.dataset.submitting === 'true') {
+				event.preventDefault();
+				return;
+			}
+
+			form.dataset.submitting = 'true';
+			form.querySelectorAll('button[type="submit"]').forEach((button) => {
+				button.disabled = true;
+				button.setAttribute('aria-busy', 'true');
+				const label = button.querySelector('[data-submit-label]');
+				if (label && button.dataset.loadingLabel) label.textContent = button.dataset.loadingLabel;
+				button.querySelector('[data-submit-spinner]')?.removeAttribute('hidden');
+			});
+
+			form.querySelector('[data-ai-loading-panel]')?.removeAttribute('hidden');
+		});
+	});
+
 	document.querySelectorAll('[data-password-toggle]').forEach((button) => {
 		const input = document.getElementById(button.getAttribute('aria-controls'));
 		if (!input) return;
@@ -21,7 +88,15 @@ document.addEventListener('DOMContentLoaded', () => {
 		}
 
 		const closeButton = event.target.closest('[data-close-device-preview]');
-		if (closeButton) closeButton.closest('dialog')?.close();
+		if (closeButton) {
+			closeButton.closest('dialog')?.close();
+			return;
+		}
+
+		if (event.target instanceof HTMLDialogElement
+			&& event.target.classList.contains('catalog-preview-dialog')) {
+			event.target.close();
+		}
 	});
 
 	const workspaceForm = document.querySelector('[data-workspace-assessment]');
@@ -95,6 +170,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		const renderDevices = (devices) => {
 			resultsList.replaceChildren();
+			resultsList.removeAttribute('aria-busy');
 
 			devices.forEach((device) => {
 				const variants = storageVariants(device.storage_variants);
@@ -140,6 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			activeRequest?.abort();
 			clearSelectedDevice();
 			resultsList.replaceChildren();
+			resultsList.removeAttribute('aria-busy');
 			resultsList.hidden = true;
 			searchInput.setAttribute('aria-expanded', 'false');
 
@@ -152,6 +229,16 @@ document.addEventListener('DOMContentLoaded', () => {
 			searchStatus.textContent = 'Mencari perangkat tersimpan…';
 			searchTimer = setTimeout(async () => {
 				activeRequest = new AbortController();
+				resultsList.replaceChildren();
+				for (let index = 0; index < 3; index += 1) {
+					const skeleton = document.createElement('div');
+					skeleton.className = 'workspace-device-skeleton';
+					skeleton.setAttribute('aria-hidden', 'true');
+					skeleton.innerHTML = '<span></span><span></span><span></span>';
+					resultsList.append(skeleton);
+				}
+				resultsList.hidden = false;
+				resultsList.setAttribute('aria-busy', 'true');
 
 				try {
 					const response = await fetch(`${endpoint}?q=${encodeURIComponent(query)}`, {
@@ -167,6 +254,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 					resultsList.replaceChildren();
 					resultsList.hidden = true;
+					resultsList.removeAttribute('aria-busy');
 					searchInput.setAttribute('aria-expanded', 'false');
 					searchStatus.textContent = 'Pencarian perangkat gagal. Silakan coba lagi.';
 				}
@@ -178,6 +266,16 @@ document.addEventListener('DOMContentLoaded', () => {
 				event.preventDefault();
 				searchInput.setCustomValidity('Pilih perangkat dari hasil pencarian sebelum memulai assessment.');
 				searchInput.reportValidity();
+				return;
+			}
+
+			const submitButton = workspaceForm.querySelector('button[type="submit"]');
+			if (submitButton) {
+				submitButton.disabled = true;
+				submitButton.setAttribute('aria-busy', 'true');
+				const label = submitButton.querySelector('[data-submit-label]');
+				if (label && submitButton.dataset.loadingLabel) label.textContent = submitButton.dataset.loadingLabel;
+				submitButton.querySelector('[data-submit-spinner]')?.removeAttribute('hidden');
 			}
 		});
 	}
@@ -193,6 +291,8 @@ document.addEventListener('DOMContentLoaded', () => {
 	const controls = form.querySelector('[data-inspection-controls]');
 	const countLabel = form.querySelector('[data-step-count]');
 	const progressBar = form.querySelector('[data-progress-bar]');
+	const progressTrack = progressBar?.parentElement;
+	const progressStatus = form.querySelector('[data-progress-status]');
 	const categoryItems = Array.from(form.querySelectorAll('[data-category-index]'));
 	let activeIndex = 0;
 
@@ -226,6 +326,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		const completedCount = String(activeIndex + 1).padStart(2, '0');
 		countLabel.textContent = completedCount;
 		progressBar.style.width = `${((activeIndex + 1) / steps.length) * 100}%`;
+		progressTrack?.setAttribute('aria-valuenow', String(activeIndex + 1));
+		progressStatus.textContent = `Pemeriksaan ${activeIndex + 1} dari ${steps.length}`;
 		categoryItems.forEach((item) => {
 			item.classList.toggle('is-current', item.textContent.trim().includes(categoryName));
 		});

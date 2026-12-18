@@ -47,11 +47,17 @@ class AuthRoleAccessTest extends TestCase
         $this->post(route('login'), [
             'email' => 'admin@tilik.test',
             'password' => 'admin123',
-        ])->assertRedirect(route('admin.dashboard'));
+        ])->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHas('swal.title', 'Selamat datang kembali!');
 
         $this->get(route('assessments.history'))
             ->assertOk()
+            ->assertSee('data-swal-payload', false)
             ->assertSee('Riwayat asesmen');
+
+        $this->get(route('assessments.history'))
+            ->assertOk()
+            ->assertDontSee('data-swal-payload', false);
     }
 
     public function test_user_can_login_and_browser_dashboard_and_history_is_scoped_to_their_account(): void
@@ -81,10 +87,12 @@ class AuthRoleAccessTest extends TestCase
             'started_at' => now(),
         ]);
 
-        $this->post(route('login'), [
+        $response = $this->post(route('login'), [
             'email' => 'user@tilik.test',
             'password' => 'user123',
-        ])->assertRedirect(route('dashboard'));
+        ]);
+        $response->assertRedirect(route('dashboard'))
+            ->assertSessionHas('swal.title', 'Selamat datang kembali!');
 
         $this->actingAs($user)
             ->get(route('assessments.history'))
@@ -102,11 +110,41 @@ class AuthRoleAccessTest extends TestCase
             'email' => 'newuser@tilik.test',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', 'Akun berhasil dibuat. Selamat datang di TILIK.');
 
         $this->assertDatabaseHas('users', [
             'email' => 'newuser@tilik.test',
             'role' => User::ROLE_USER,
         ]);
+    }
+
+    public function test_login_failure_and_logout_use_global_feedback_messages(): void
+    {
+        $this->from(route('login'))
+            ->followingRedirects()
+            ->post(route('login'), [
+                'email' => 'nobody@example.test',
+                'password' => 'incorrect-password',
+            ])
+            ->assertOk()
+            ->assertSee('Kredensial tidak valid atau akun belum aktif.')
+            ->assertDontSee('data-swal-payload', false);
+
+        $user = User::factory()->create();
+        $this->actingAs($user)
+            ->post(route('logout'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('swal.title', 'Berhasil keluar');
+        $this->assertGuest();
+
+        $this->followingRedirects()->get(route('login'))
+            ->assertOk()
+            ->assertSee('data-swal-payload', false)
+            ->assertSee('Anda telah keluar dari akun TILIK dengan aman.');
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertDontSee('data-swal-payload', false);
     }
 }

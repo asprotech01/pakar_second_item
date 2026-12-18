@@ -59,7 +59,8 @@ class AssessmentController extends Controller
             'started_at' => now(),
         ]);
 
-        return redirect()->route('assessments.show', $session);
+        return redirect()->route('assessments.show', $session)
+            ->with('status', 'Penilaian berhasil dibuat. Silakan mulai pemeriksaan.');
     }
 
     public function show(Request $request, AssessmentSession $assessmentSession): View|RedirectResponse
@@ -211,7 +212,8 @@ class AssessmentController extends Controller
             $evaluationService->evaluate($assessmentSession);
         });
 
-        return redirect()->route('assessments.result', $assessmentSession);
+        return redirect()->route('assessments.result', $assessmentSession)
+            ->with('status', 'Penilaian berhasil disimpan.');
     }
 
     public function result(
@@ -283,9 +285,22 @@ class AssessmentController extends Controller
             $purchaseData['purchaseRecommendation']
         );
 
+        $notification = $aiEvaluation['status'] === 'available'
+            ? [
+                'icon' => 'success',
+                'title' => 'Analisis AI selesai',
+                'text' => 'Hasil analisis tambahan tersedia di bawah.',
+            ]
+            : [
+                'icon' => 'error',
+                'title' => 'Analisis AI belum tersedia',
+                'text' => 'Periksa keterangannya di bawah dan coba lagi.',
+            ];
+
         return redirect()
             ->route('assessments.result', $assessmentSession)
-            ->with('aiEvaluation', $aiEvaluation);
+            ->with('aiEvaluation', $aiEvaluation)
+            ->with('swal', $notification);
     }
 
     /**

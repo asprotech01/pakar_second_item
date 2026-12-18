@@ -4,9 +4,6 @@
 
 @section('content')
 <div class="page-wrap dashboard-page">
-    @if ($errors->any())
-        <div class="form-errors" role="alert">{{ $errors->first() }}</div>
-    @endif
     <section class="welcome-row">
         <div>
             <p class="eyebrow">RUANG INSPEKSI <span class="eyebrow-rule"></span> {{ now()->format('d.m.Y') }}</p>
@@ -129,7 +126,7 @@
                 </label>
             </div>
 
-            <button class="button button-dark workspace-submit" type="submit">Mulai assessment <span aria-hidden="true">→</span></button>
+            <button class="button button-dark workspace-submit" type="submit" data-loading-label="Menyiapkan pemeriksaan…"><span data-submit-label>Mulai assessment</span> <span aria-hidden="true">→</span><span data-submit-spinner class="ui-spinner ui-spinner-button" aria-hidden="true" hidden></span></button>
         </form>
     </section>
 

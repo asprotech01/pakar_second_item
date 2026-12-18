@@ -14,10 +14,6 @@
         <form method="POST" action="{{ route('login') }}" class="auth-form">
             @csrf
 
-            @if ($errors->any())
-                <div class="form-errors" role="alert">{{ $errors->first() }}</div>
-            @endif
-
             <label class="workspace-field">
                 <span>Email</span>
                 <input type="email" name="email" value="{{ old('email') }}" required autofocus>

@@ -396,9 +396,16 @@
 
         @if ($aiEvaluation === null)
             <p>Analisis AI bersifat opsional. Jika diminta, ringkasan hasil asesmen akan dikirim ke {{ $currentAiProvider }} untuk mendapatkan pendapat tambahan.</p>
-            <form method="POST" action="{{ route('assessments.ai-analysis', $assessmentSession) }}">
+            <form method="POST" action="{{ route('assessments.ai-analysis', $assessmentSession) }}" data-loading-form>
                 @csrf
-                <button class="button button-quiet" type="submit">Minta analisis AI</button>
+                <div class="ai-loading-panel" data-ai-loading-panel role="status" aria-live="polite" hidden>
+                    <span class="ai-loading-mark" aria-hidden="true">✳</span>
+                    <div><strong>AI sedang menganalisis perangkat</strong><p>Meninjau hasil pemeriksaan dan ringkasan ekonomi. Proses ini mungkin perlu beberapa saat.</p></div>
+                    <span class="ui-spinner" aria-hidden="true"></span>
+                </div>
+                <button class="button button-quiet" type="submit" data-loading-label="Mengirim permintaan…">
+                    <span data-submit-label>Minta analisis AI</span><span data-submit-spinner class="ui-spinner ui-spinner-button" aria-hidden="true" hidden></span>
+                </button>
             </form>
         @elseif ($aiEvaluation['status'] === 'available')
             @php
@@ -502,9 +509,16 @@
                 ];
             @endphp
             <p role="status">{{ $aiUnavailableMessages[$aiEvaluation['reason']] ?? 'Analisis AI sementara tidak tersedia. Hasil deterministik tetap tersedia.' }}</p>
-            <form method="POST" action="{{ route('assessments.ai-analysis', $assessmentSession) }}">
+            <form method="POST" action="{{ route('assessments.ai-analysis', $assessmentSession) }}" data-loading-form>
                 @csrf
-                <button class="button button-quiet" type="submit">Coba analisis AI lagi</button>
+                <div class="ai-loading-panel" data-ai-loading-panel role="status" aria-live="polite" hidden>
+                    <span class="ai-loading-mark" aria-hidden="true">✳</span>
+                    <div><strong>AI sedang menganalisis perangkat</strong><p>Meninjau hasil pemeriksaan dan ringkasan ekonomi. Proses ini mungkin perlu beberapa saat.</p></div>
+                    <span class="ui-spinner" aria-hidden="true"></span>
+                </div>
+                <button class="button button-quiet" type="submit" data-loading-label="Mengirim permintaan…">
+                    <span data-submit-label>Coba analisis AI lagi</span><span data-submit-spinner class="ui-spinner ui-spinner-button" aria-hidden="true" hidden></span>
+                </button>
             </form>
         @endif
     </section>

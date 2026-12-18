@@ -35,20 +35,20 @@ class DeviceCatalogController extends Controller
         $localDevices = Device::query()
             ->with('marketValues')
             ->where(function ($query) use ($name) {
-                $query->where('name', 'like', '%' . $name . '%')
+                $query->where('name', 'like', '%'.$name.'%')
                     ->orWhere(
                         'manufacturer_name',
                         'like',
-                        '%' . $name . '%'
+                        '%'.$name.'%'
                     )
                     ->orWhere(
                         'catalog_key',
                         'like',
-                        '%' . Str::slug($name) . '%'
+                        '%'.Str::slug($name).'%'
                     )
                     ->orWhereRaw(
                         "LOWER(CONCAT(COALESCE(manufacturer_name, ''), ' ', name)) LIKE ?",
-                        ['%' . Str::lower($name) . '%']
+                        ['%'.Str::lower($name).'%']
                     );
             })
             ->limit(20)
@@ -58,7 +58,7 @@ class DeviceCatalogController extends Controller
             $results = $localDevices
                 ->map(function (Device $device) {
                     return array_merge($device->toArray(), [
-                        'selection_key' => 'local:' . $device->id,
+                        'selection_key' => 'local:'.$device->id,
                         'is_saved' => true,
                     ]);
                 })
@@ -78,14 +78,14 @@ class DeviceCatalogController extends Controller
                 ->withInput()
                 ->withErrors([
                     'catalog' => 'Pencarian AI sedang tidak tersedia. '
-                        . 'Silakan coba kembali beberapa saat.',
+                        .'Silakan coba kembali beberapa saat.',
                 ]);
         }
 
         $results = collect($result['devices'])
             ->map(function (array $device) {
                 return array_merge($device, [
-                    'selection_key' => 'ai:' . $device['catalog_key'],
+                    'selection_key' => 'ai:'.$device['catalog_key'],
                     'is_saved' => false,
                 ]);
             })
@@ -130,10 +130,11 @@ class DeviceCatalogController extends Controller
                 return $this->selectionFailed();
             }
 
-            return $this->selected(
-                $device,
-                'Perangkat berhasil dipilih.'
-            );
+            return $this->selected($device, [
+                'icon' => 'info',
+                'title' => 'Perangkat siap digunakan',
+                'text' => 'Perangkat ini sudah tersimpan di katalog dan siap untuk pemeriksaan.',
+            ]);
         }
 
         if (! Str::startsWith($selectionKey, 'ai:')) {
@@ -155,15 +156,15 @@ class DeviceCatalogController extends Controller
         $selectedData = collect(
             $sessionData['devices'] ?? []
         )->first(
-            fn (array $device) =>
-                $device['selection_key'] === $selectionKey
+            fn (array $device) => $device['selection_key'] === $selectionKey
         );
 
         if (! $selectedData) {
             return $this->selectionFailed();
         }
 
-        $device = DB::transaction(function () use ($selectedData) {
+        $wasCreated = false;
+        $device = DB::transaction(function () use ($selectedData, &$wasCreated) {
             $existingDevice = Device::query()
                 ->where(
                     'catalog_key',
@@ -189,8 +190,8 @@ class DeviceCatalogController extends Controller
                         'LOWER(name) = ?',
                         [Str::lower(
                             $selectedData['manufacturer_name']
-                            . ' '
-                            . $selectedData['name']
+                            .' '
+                            .$selectedData['name']
                         )]
                     );
                 })
@@ -214,11 +215,11 @@ class DeviceCatalogController extends Controller
                 ],
                 $deviceData
             );
+            $wasCreated = $device->wasRecentlyCreated;
 
-            if ($device->wasRecentlyCreated) {
+            if ($wasCreated) {
                 foreach (
-                    $selectedData['market_values'] ?? []
-                    as $marketValue
+                    $selectedData['market_values'] ?? [] as $marketValue
                 ) {
                     $device->marketValues()->create(
                         $marketValue
@@ -229,10 +230,17 @@ class DeviceCatalogController extends Controller
             return $device;
         });
 
-        return $this->selected(
-            $device,
-            'Perangkat berhasil disimpan ke katalog.'
-        );
+        return $this->selected($device, $wasCreated
+            ? [
+                'icon' => 'success',
+                'title' => 'Perangkat berhasil disimpan',
+                'text' => 'Perangkat telah ditambahkan ke katalog TILIK dan siap digunakan untuk pemeriksaan.',
+            ]
+            : [
+                'icon' => 'info',
+                'title' => 'Perangkat sudah tersedia',
+                'text' => 'Perangkat ini sudah ada di katalog TILIK dan siap digunakan untuk pemeriksaan.',
+            ]);
     }
 
     private function catalogView(
@@ -257,12 +265,12 @@ class DeviceCatalogController extends Controller
 
     private function selected(
         Device $device,
-        string $message
+        array $notification
     ): RedirectResponse {
         return redirect()
             ->route('devices.index')
             ->with('selected_device_id', $device->id)
-            ->with('status', $message);
+            ->with('swal', $notification);
     }
 
     private function selectionFailed(): RedirectResponse
@@ -271,8 +279,8 @@ class DeviceCatalogController extends Controller
             ->route('devices.index')
             ->withErrors([
                 'catalog' => 'Perangkat tidak tersedia atau '
-                    . 'sesi pencarian telah berakhir. '
-                    . 'Silakan cari ulang.',
+                    .'sesi pencarian telah berakhir. '
+                    .'Silakan cari ulang.',
             ]);
     }
 }

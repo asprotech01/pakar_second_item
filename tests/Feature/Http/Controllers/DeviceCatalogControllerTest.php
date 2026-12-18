@@ -169,7 +169,15 @@ class DeviceCatalogControllerTest extends TestCase
             'manufacturer_name' => 'Forged manufacturer',
             'hardware' => 'Forged hardware',
             'image_url' => 'https://attacker.example/image.jpg',
-        ])->assertRedirect(route('devices.index'));
+        ])->assertRedirect(route('devices.index'))
+            ->assertSessionHas('swal.title', 'Perangkat berhasil disimpan');
+
+        $this->get(route('devices.index'))
+            ->assertOk()
+            ->assertSee('data-swal-payload', false);
+        $this->get(route('devices.index'))
+            ->assertOk()
+            ->assertDontSee('data-swal-payload', false);
 
         $savedDevice = Device::query()
             ->where('catalog_key', 'samsung-galaxy-s24')
@@ -231,11 +239,37 @@ class DeviceCatalogControllerTest extends TestCase
 
         $this->post(route('devices.select'), [
             'selection_key' => 'local:'.$device->id,
-        ])->assertRedirect(route('devices.index'));
+        ])->assertRedirect(route('devices.index'))
+            ->assertSessionHas('swal.title', 'Perangkat siap digunakan');
 
         $this->assertDatabaseCount('devices', 1);
 
         Http::assertNothingSent();
+    }
+
+    #[Test]
+    public function selecting_an_ai_device_already_in_catalog_shows_existing_device_feedback(): void
+    {
+        Device::query()->create([
+            'catalog_key' => 'samsung-galaxy-s24',
+            'name' => 'Galaxy S24',
+            'manufacturer_name' => 'Samsung',
+            'device_type' => 'smartphone',
+            'data_source' => 'gemini',
+        ]);
+        $this->mockCatalog('Samsung Galaxy S24 Ultra', [$this->aiDevice()]);
+
+        $this->post(route('devices.search'), [
+            'name' => 'Samsung Galaxy S24 Ultra',
+        ])->assertOk();
+
+        $this->post(route('devices.select'), [
+            'selection_key' => 'ai:samsung-galaxy-s24',
+        ])
+            ->assertRedirect(route('devices.index'))
+            ->assertSessionHas('swal.title', 'Perangkat sudah tersedia');
+
+        $this->assertDatabaseCount('devices', 1);
     }
 
     #[Test]

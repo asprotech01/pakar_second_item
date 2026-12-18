@@ -41,7 +41,12 @@ class AuthController extends Controller
 
             $redirectRoute = Auth::user()->isAdmin() ? 'admin.dashboard' : 'dashboard';
 
-            return redirect()->intended(route($redirectRoute));
+            return redirect()->intended(route($redirectRoute))
+                ->with('swal', [
+                    'icon' => 'success',
+                    'title' => 'Selamat datang kembali!',
+                    'text' => 'Anda berhasil masuk ke ruang kerja TILIK.',
+                ]);
         }
 
         return back()->withErrors([
@@ -66,7 +71,9 @@ class AuthController extends Controller
 
         Auth::login($user);
 
-        return redirect()->route($user->isAdmin() ? 'admin.dashboard' : 'dashboard');
+        return redirect()
+            ->route($user->isAdmin() ? 'admin.dashboard' : 'dashboard')
+            ->with('status', 'Akun berhasil dibuat. Selamat datang di TILIK.');
     }
 
     public function logout(Request $request): RedirectResponse
@@ -76,6 +83,11 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return redirect()->route('login')
+            ->with('swal', [
+                'icon' => 'success',
+                'title' => 'Berhasil keluar',
+                'text' => 'Anda telah keluar dari akun TILIK dengan aman.',
+            ]);
     }
 }

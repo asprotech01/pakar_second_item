@@ -25,20 +25,6 @@
                 </div>
             </header>
 
-            @if (session('status'))
-                <div class="admin-alert-banner alert-success" role="status">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
-
-            @if ($errors->any())
-                <div class="admin-alert-banner alert-danger" role="alert">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                    <span>{{ $errors->first() }}</span>
-                </div>
-            @endif
-
             <!-- Knowledge Base Summary Metric Cards -->
             <section class="admin-metrics-grid">
                 <article class="admin-stat-card">

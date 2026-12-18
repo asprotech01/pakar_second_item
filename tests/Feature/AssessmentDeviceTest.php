@@ -41,7 +41,8 @@ class AssessmentDeviceTest extends TestCase
         ]);
 
         $session = AssessmentSession::query()->latest()->firstOrFail();
-        $response->assertRedirect(route('assessments.show', $session));
+        $response->assertRedirect(route('assessments.show', $session))
+            ->assertSessionHas('status', 'Penilaian berhasil dibuat. Silakan mulai pemeriksaan.');
         $this->assertDatabaseHas('assessment_sessions', [
             'id' => $session->id,
             'device_id' => $device->id,
@@ -51,6 +52,8 @@ class AssessmentDeviceTest extends TestCase
 
         $this->get(route('assessments.show', $session))
             ->assertOk()
+            ->assertSee('data-step-total', false)
+            ->assertSee('data-progress-status', false)
             ->assertSee('Samsung Galaxy S24')
             ->assertSee('Samsung')
             ->assertSee('https://example.com/galaxy-s24.jpg');

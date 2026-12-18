@@ -73,7 +73,7 @@ class GeminiClient
 
         if ($options['google_search'] ?? false) {
             $payload['tools'] = [
-                ['google_search' => new \stdClass()],
+                ['google_search' => new \stdClass],
             ];
         }
 
@@ -88,9 +88,9 @@ class GeminiClient
         }
 
         $endpoint = $baseUrl
-            . '/models/'
-            . rawurlencode($model)
-            . ':generateContent';
+            .'/models/'
+            .rawurlencode($model)
+            .':generateContent';
 
         try {
             $response = Http::acceptJson()
@@ -189,14 +189,10 @@ class GeminiClient
                 'generated_at' => now()->toIso8601String(),
             ];
         } catch (ConnectionException $exception) {
-            Log::warning('Gemini API request failed', [
-    'model' => $model,
-    'http_status' => $response->status(),
-    'provider_status' => $response->json('error.status'),
-    'provider_message' => $response->json('error.message'),
-    'provider_details' => $response->json('error.details'),
-    'retry_after' => $response->header('Retry-After'),
-]);
+            Log::warning('Gemini API connection failed', [
+                'model' => $model,
+                'exception' => $exception->getMessage(),
+            ]);
 
             return $this->failure(
                 'connection_error',

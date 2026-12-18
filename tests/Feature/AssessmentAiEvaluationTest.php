@@ -52,6 +52,7 @@ class AssessmentAiEvaluationTest extends TestCase
         $analysisResponse->assertOk()
             ->assertSee('Berpotensi layak')
             ->assertSee('Sejalan dengan hasil sistem')
+            ->assertSee('Analisis AI selesai.')
             ->assertDontSee('test-api-key');
         Http::assertSentCount(1);
 
@@ -96,6 +97,7 @@ class AssessmentAiEvaluationTest extends TestCase
         $this->get($resultUrl)->assertOk()
             ->assertSee('Layak dipertimbangkan')
             ->assertSee('Evaluasi Pembelian')
+            ->assertSee('Analisis AI belum tersedia. Periksa keterangannya di bawah dan coba lagi.')
             ->assertSee('OpenRouter tidak dapat menyelesaikan analisis saat ini.');
         $this->assertSame('layak', $session->result()->firstOrFail()->classification);
     }

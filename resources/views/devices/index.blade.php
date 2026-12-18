@@ -13,14 +13,6 @@
         </div>
     </section>
 
-    @if ($errors->any())
-        <div class="form-errors" role="alert">{{ $errors->first() }}</div>
-    @endif
-
-    @if (session('status'))
-        <div class="catalog-success" role="status">{{ session('status') }}</div>
-    @endif
-
     @if ($selectedDevice)
         @php
             $storageValues = is_array($selectedDevice->storage)
@@ -69,7 +61,7 @@
                 <img src="{{ $selectedDevice->image_url }}" alt="Gambar {{ $selectedDevice->name }}" loading="lazy">
             @endif
             @if ($deviceTypes->isNotEmpty())
-                <form class="catalog-assessment-form" method="POST" action="{{ route('assessments.store') }}">
+                <form class="catalog-assessment-form" method="POST" action="{{ route('assessments.store') }}" data-loading-form>
                     @csrf
                     <input type="hidden" name="device_id" value="{{ $selectedDevice->id }}">
                     <label for="assessment-device-type">Pilih profil pertanyaan pemeriksaan</label>
@@ -90,7 +82,7 @@
                         @error('storage_variant') <span class="field-error">{{ $message }}</span> @enderror
                     @endif
                     <label for="catalog-purchase-price">Harga Beli <small>opsional</small></label>
-                    <input id="catalog-purchase-price" type="number" name="purchase_price" value="{{ old('purchase_price') }}" min="0.01" max="9999999999999.99" step="0.01" inputmode="decimal">
+                    <input id="catalog-purchase-price" type="number" name="purchase_price" value="{{ old('purchase_price') }}" min="0.01" max="9999999999999.99" step="0.01" inputmode="decimal" placeholder="Contoh: 2500000">
                     @error('purchase_price') <span class="field-error">{{ $message }}</span> @enderror
                     <small>Profil menentukan pertanyaan sistem pakar; pilihan ini tidak mengubah data perangkat katalog.</small>
                     <button class="button button-dark" type="submit">Mulai penilaian perangkat ini <span aria-hidden="true">→</span></button>
@@ -106,12 +98,12 @@
                 <h2 id="catalog-search-heading">Nama atau model perangkat</h2>
             </div>
         </div>
-        <form class="catalog-search-form" method="POST" action="{{ route('devices.search') }}">
+        <form class="catalog-search-form" method="POST" action="{{ route('devices.search') }}" data-loading-form>
             @csrf
             <label for="device-name">Contoh: Samsung Galaxy S24, iPhone 15, Xiaomi Redmi Note 13</label>
             <div class="catalog-search-controls">
                 <input id="device-name" type="search" name="name" value="{{ old('name', $searchedName) }}" maxlength="100" required>
-                <button class="button button-dark" type="submit">Cari perangkat <span aria-hidden="true">→</span></button>
+                <button class="button button-dark" type="submit" data-loading-label="Mencari perangkat…"><span data-submit-label>Cari perangkat</span><span data-submit-spinner class="ui-spinner ui-spinner-button" aria-hidden="true" hidden></span></button>
             </div>
         </form>
     </section>
@@ -222,7 +214,7 @@
                                 @endif
                             @if (filled($deviceName))
                                 @if ($isSaved)
-                                    <form method="POST" action="{{ route('devices.select') }}">
+                                    <form method="POST" action="{{ route('devices.select') }}" data-loading-form>
                                         @csrf
 
                                         <input type="hidden"
@@ -335,7 +327,7 @@
 
                                     <div class="catalog-preview-actions">
                                         <button class="button button-quiet" type="button" data-close-device-preview>Kembali</button>
-                                        <form method="POST" action="{{ route('devices.select') }}">
+                                        <form method="POST" action="{{ route('devices.select') }}" data-loading-form>
                                             @csrf
                                             <input type="hidden"
                                                     name="selection_key"
