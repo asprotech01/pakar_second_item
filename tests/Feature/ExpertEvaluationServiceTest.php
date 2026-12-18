@@ -384,6 +384,36 @@ class ExpertEvaluationServiceTest extends TestCase
         $this->assertNotContains('NOT_APPLICABLE', array_column($result->unverified_data, 'state'));
     }
 
+    #[Test]
+    public function an_entirely_unverified_inspection_has_no_purchase_grade(): void
+    {
+        $session = $this->makeSession();
+
+        foreach (Question::all() as $question) {
+            $session->answers()->create([
+                'question_id' => $question->id,
+                'answer_state' => $question->sort_order % 2 === 0
+                    ? AssessmentAnswer::STATE_UNKNOWN
+                    : AssessmentAnswer::STATE_NOT_TESTED,
+                'evidence_source' => 'UNKNOWN',
+                'certainty_factor' => 0,
+            ]);
+        }
+
+        $result = app(ExpertEvaluationService::class)->evaluate($session);
+        $recommendation = app(\App\Services\PurchaseRecommendationService::class)->evaluate($result, [
+            'has_purchase_price' => false,
+            'has_repair_estimate' => false,
+            'effective_cost_min' => null,
+            'effective_cost_max' => null,
+        ], null);
+
+        $this->assertSame('unverified', $result->classification);
+        $this->assertSame(0.0, $result->confidence_score);
+        $this->assertNull($recommendation['overall_grade']);
+        $this->assertSame('INSUFFICIENT_TECHNICAL_DATA', $recommendation['decision_status']);
+    }
+
     private function makeSession(): AssessmentSession
     {
         return AssessmentSession::create([

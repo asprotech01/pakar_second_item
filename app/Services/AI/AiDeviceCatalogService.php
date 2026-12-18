@@ -2,6 +2,7 @@
 
 namespace App\Services\AI;
 
+use App\Services\AI\DeviceCatalogRefreshService;
 use App\Models\Device;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -14,8 +15,10 @@ class AiDeviceCatalogService
     private readonly TavilySearchService $search
 ) {}
 
-    public function searchDevices(string $name): array
-    {
+    public function searchDevices(
+    string $name,
+    bool $forceRefresh = false
+): array {
         $name = trim($name);
 
         if ($name === '' || mb_strlen($name) > 100) {
@@ -27,11 +30,14 @@ class AiDeviceCatalogService
 
         $cached = Cache::get($cacheKey);
 
-        if (is_array($cached)) {
-            return $cached;
-        }
+        if (! $forceRefresh && is_array($cached)) {
+    return $cached;
+}
 
-        $webResult = $this->search->searchDevice($name);
+        $webResult = $this->search->searchDevice(
+    $name,
+    $forceRefresh
+);
 
         $sources = $webResult['sources'] ?? [];
         $images = $webResult['images'] ?? [];
@@ -104,6 +110,35 @@ class AiDeviceCatalogService
 
         return $response;
     }
+
+
+public function refresh(
+    Device $device,
+    DeviceCatalogRefreshService $refreshService
+): RedirectResponse {
+    $result = $refreshService->refresh($device);
+
+    if ($result['status'] !== 'available') {
+        return redirect()
+            ->route('devices.index')
+            ->withErrors([
+                'catalog' => 'Pembaruan perangkat gagal. '
+                    . 'Data sebelumnya tetap dipertahankan.',
+            ]);
+    }
+
+    $message = 'Data perangkat berhasil diperbarui.';
+
+    if ($result['market_values_created'] === 0) {
+        $message .= ' Estimasi harga baru belum tersedia.';
+    }
+
+    return redirect()
+        ->route('devices.index')
+        ->with('selected_device_id', $device->id)
+        ->with('status', $message);
+}
+
 
     private function systemInstruction(): string
     {

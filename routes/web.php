@@ -9,6 +9,13 @@ use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Support\Facades\Route;
 
+Route::post(
+    '/devices/{device}/refresh',
+    [DeviceCatalogController::class, 'refresh']
+)
+    ->middleware('throttle:3,1')
+    ->name('devices.refresh');
+    
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);

@@ -12,38 +12,114 @@ class MarketValueService
         ?string $storageVariant = null,
         ?string $condition = null
     ): ?MarketValue {
-        $marketValues = $device->marketValues()
+        return $device->marketValues()
             ->when(
                 $storageVariant !== null,
-                fn ($query) => $query->where(fn ($query) => $query
-                    ->where('storage_variant', $storageVariant)
-                    ->orWhereNull('storage_variant'))
+                fn ($query) => $query->where(
+                    fn ($query) => $query
+                        ->where('storage_variant', $storageVariant)
+                        ->orWhereNull('storage_variant')
+                )
             )
             ->when(
                 $condition !== null,
-                fn ($query) => $query->where(fn ($query) => $query
-                    ->where('condition', $condition)
-                    ->orWhereNull('condition'))
+                fn ($query) => $query->where(
+                    fn ($query) => $query
+                        ->where('condition', $condition)
+                        ->orWhereNull('condition')
+                )
             )
-            ->orderByDesc('observed_at')
-            ->orderByDesc('id')
-            ->get();
+            ->get()
+            ->filter(
+                fn (MarketValue $value) =>
+                    $this->isUsable($value)
+            )
+            ->sort(function (
+                MarketValue $left,
+                MarketValue $right
+            ) use ($storageVariant, $condition): int {
+                $leftScore = $this->matchScore(
+                    $left,
+                    $storageVariant,
+                    $condition
+                );
 
-        return $marketValues
-            ->sort(function (MarketValue $left, MarketValue $right) use ($storageVariant, $condition): int {
-                $leftScore = $this->matchScore($left, $storageVariant, $condition);
-                $rightScore = $this->matchScore($right, $storageVariant, $condition);
+                $rightScore = $this->matchScore(
+                    $right,
+                    $storageVariant,
+                    $condition
+                );
 
                 if ($leftScore !== $rightScore) {
                     return $rightScore <=> $leftScore;
                 }
 
-                $leftObservedAt = $left->observed_at?->getTimestamp() ?? 0;
-                $rightObservedAt = $right->observed_at?->getTimestamp() ?? 0;
+                $leftQuality = $this->sourceScore($left);
+                $rightQuality = $this->sourceScore($right);
 
-                return ($rightObservedAt <=> $leftObservedAt) ?: ($right->id <=> $left->id);
+                if ($leftQuality !== $rightQuality) {
+                    return $rightQuality <=> $leftQuality;
+                }
+
+                $leftDate = $left->observed_at
+                    ?? $left->created_at;
+
+                $rightDate = $right->observed_at
+                    ?? $right->created_at;
+
+                return (
+                    ($rightDate?->timestamp ?? 0)
+                    <=>
+                    ($leftDate?->timestamp ?? 0)
+                ) ?: ($right->id <=> $left->id);
             })
             ->first();
+    }
+
+    public function isUsable(MarketValue $marketValue): bool
+    {
+        if ($marketValue->isExpired()) {
+            return false;
+        }
+
+        if (
+            $marketValue->market_price_min <= 0
+            || $marketValue->market_price_max
+                < $marketValue->market_price_min
+        ) {
+            return false;
+        }
+
+        if ($marketValue->isAiGenerated()) {
+            return $marketValue->expires_at !== null;
+        }
+
+        if ($marketValue->observed_at !== null) {
+            $maxAgeDays = (int) config(
+                'purchase_economics.market_value_max_age_days',
+                60
+            );
+
+            return $marketValue->observed_at->gte(
+                now()->subDays($maxAgeDays)
+            );
+        }
+
+        return true;
+    }
+
+    private function sourceScore(
+        MarketValue $marketValue
+    ): int {
+        if ($marketValue->isAiGenerated()) {
+            return 1;
+        }
+
+        if ($marketValue->observed_at !== null) {
+            return 2;
+        }
+
+        return 0;
     }
 
     private function matchScore(

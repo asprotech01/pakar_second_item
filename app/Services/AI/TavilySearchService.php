@@ -10,8 +10,10 @@ use Illuminate\Support\Str;
 
 class TavilySearchService
 {
-    public function searchDevice(string $name): array
-    {
+            public function searchDevice(
+            string $name,
+            bool $forceRefresh = false
+        ): array {
         $name = trim($name);
 
         if ($name === '' || mb_strlen($name) > 100) {
@@ -23,7 +25,7 @@ class TavilySearchService
 
         $cached = Cache::get($cacheKey);
 
-        if (is_array($cached)) {
+        if (! $forceRefresh && is_array($cached)) {
             return $cached;
         }
 

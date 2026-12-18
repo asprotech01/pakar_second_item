@@ -44,6 +44,11 @@ class PurchaseRecommendationService
         $economicAvailable = empty($missingEconomicData);
         $technicalBlocker = $this->hasTechnicalBlocker($assessmentResult);
         $marketValueFresh = $this->isMarketValueFresh($marketValue);
+        $isAiEstimated = $marketValue?->isAiGenerated() ?? false;
+
+        $economicProvisional = $economicAvailable && (
+            $isAiEstimated || $marketValue?->observed_at === null
+        );
 
         $decisionStatus = 'INSUFFICIENT_ECONOMIC_DATA';
         $recommendation = null;
@@ -55,49 +60,125 @@ class PurchaseRecommendationService
         $maxToleratedIssues = (int) config('purchase_economics.max_tolerated_issues', 2);
         $hasCompoundDefects = $defectCount > $maxToleratedIssues;
 
-        if ($assessmentResult->classification === 'tidak_direkomendasikan') {
-            $recommendation = 'TIDAK LAYAK';
-            $reason = 'Diagnosis teknis tidak merekomendasikan perangkat ini; evaluasi harga tidak mengubah kondisi tersebut.';
-            $decisionStatus = 'NOT_ECONOMICAL';
-        } elseif ($economicAvailable) {
-            $decisionStatus = $this->economicDecisionStatus(
-                $effectiveCostMin,
-                $effectiveCostMax,
-                $marketValueMin,
-                $marketValueMax
-            );
+       
+        
+if (
+    $assessmentResult->classification === 'tidak_direkomendasikan'
+    || $technicalBlocker
+) {
+    $recommendation = 'TIDAK LAYAK';
 
-            if ($technicalBlocker) {
-                $recommendation = 'TIDAK LAYAK';
-                $reason = 'Kendala teknis atau keamanan masih menghalangi pembelian meskipun evaluasi ekonomi bisa terlihat menarik.';
-            } elseif ($hasCompoundDefects) {
-                $recommendation = 'TIDAK LAYAK';
-                $reason = "Perangkat memiliki akumulasi {$defectCount} temuan kerusakan komponen. Risiko komplikasi teknis sangat tinggi sehingga tidak layak dibeli.";
-                $decisionStatus = 'NOT_ECONOMICAL';
-            } elseif ($decisionStatus === 'ATTRACTIVE_AFTER_REPAIR') {
-                $recommendation = 'LAYAK';
-                $reason = 'Kondisi perangkat layak dan seluruh rentang total biaya efektif berada di bawah rentang nilai pasar.';
-            } elseif ($decisionStatus === 'POTENTIALLY_WORTHWHILE') {
-                $recommendation = 'BERSYARAT';
-                $reason = $assessmentResult->classification === 'bersyarat'
-                    ? 'Kondisi perangkat memerlukan perhatian; temuan perlu ditangani dan diverifikasi sebelum transaksi.'
-                    : 'Total biaya efektif masih di bawah nilai pasar, tetapi margin penghematan belum cukup untuk rekomendasi kuat.';
-            } elseif ($decisionStatus === 'NEGOTIATE_OR_REVIEW') {
-                $recommendation = 'BERSYARAT';
-                $reason = $assessmentResult->classification === 'bersyarat'
-                    ? 'Kondisi perangkat memerlukan perhatian; temuan perlu ditangani dan diverifikasi sebelum transaksi.'
-                    : 'Rentang total biaya efektif dan nilai pasar overlap atau berdekatan; bandingkan kondisi unit dan pertimbangkan negosiasi.';
-            } elseif ($decisionStatus === 'NOT_ECONOMICAL') {
-                $recommendation = 'TIDAK LAYAK';
-                $reason = 'Bahkan total biaya efektif minimum melebihi batas atas rentang nilai pasar.';
-            }
-        } elseif (! empty($missingEconomicData)) {
-            $reason = $this->missingEconomicReason($missingEconomicData);
-            if (in_array($assessmentResult->classification, ['bersyarat', 'unverified'], true) || ($assessmentResult->classification !== null && $assessmentResult->classification !== 'layak')) {
-                $recommendation = 'BERSYARAT';
-                $reason = 'Kondisi perangkat memerlukan perhatian; data ekonomi belum lengkap untuk perbandingan harga.';
-            }
+    $reason = 'Kondisi teknis atau keamanan perangkat tidak '
+        . 'memenuhi persyaratan pembelian.';
+
+    $decisionStatus = 'NOT_ECONOMICAL';
+
+} elseif ($assessmentResult->classification === 'unverified' || $assessmentResult->confidence_score === 0.0) {
+    $recommendation = 'BERSYARAT';
+    $reason = 'Bukti pemeriksaan belum cukup untuk menentukan kelayakan. Selesaikan pemeriksaan sebelum menetapkan grade.';
+    $decisionStatus = 'INSUFFICIENT_TECHNICAL_DATA';
+
+} elseif ($hasCompoundDefects) {
+    $recommendation = 'TIDAK LAYAK';
+
+    $reason = "Perangkat memiliki {$defectCount} temuan "
+        . 'kerusakan komponen dengan risiko komplikasi tinggi.';
+
+    $decisionStatus = 'NOT_ECONOMICAL';
+
+} elseif ($economicAvailable) {
+    $decisionStatus = $this->economicDecisionStatus(
+        $effectiveCostMin,
+        $effectiveCostMax,
+        $marketValueMin,
+        $marketValueMax
+    );
+
+    if ($decisionStatus === 'NOT_ECONOMICAL') {
+        if ($economicProvisional) {
+            $recommendation = 'BERSYARAT';
+
+            $reason = 'Total biaya efektif melebihi estimasi '
+                . 'nilai pasar. Verifikasi harga aktual '
+                . 'sebelum memutuskan pembelian.';
+        } else {
+            $recommendation = 'TIDAK LAYAK';
+
+            $reason = 'Bahkan total biaya efektif minimum '
+                . 'melebihi batas atas rentang nilai pasar.';
         }
+
+    } elseif ($assessmentResult->classification !== 'layak') {
+        $recommendation = 'BERSYARAT';
+
+        $reason = 'Kondisi perangkat memerlukan perhatian; '
+            . 'temuan perlu ditangani dan diverifikasi '
+            . 'sebelum transaksi.';
+
+    } elseif ($decisionStatus === 'NEGOTIATE_OR_REVIEW') {
+        $recommendation = 'BERSYARAT';
+
+        $reason = 'Rentang total biaya efektif dan nilai pasar '
+            . 'overlap atau berdekatan; bandingkan kondisi unit '
+            . 'dan pertimbangkan negosiasi.';
+
+    } elseif ($decisionStatus === 'POTENTIALLY_WORTHWHILE') {
+        $recommendation = 'BERSYARAT';
+
+        $reason = 'Total biaya efektif masih di bawah nilai pasar, '
+            . 'tetapi margin penghematan belum cukup '
+            . 'untuk rekomendasi kuat.';
+
+    } elseif ($economicProvisional) {
+        $recommendation = 'BERSYARAT';
+
+        $reason = 'Kondisi teknis perangkat layak, tetapi '
+            . 'referensi harga belum terverifikasi. '
+            . 'Bandingkan dengan harga pasar aktual.';
+
+    } elseif ($decisionStatus === 'ATTRACTIVE_AFTER_REPAIR') {
+        $recommendation = 'LAYAK';
+
+        $reason = 'Kondisi perangkat layak dan seluruh rentang '
+            . 'total biaya efektif berada di bawah '
+            . 'rentang nilai pasar.';
+
+    } else {
+        $recommendation = 'BERSYARAT';
+
+        $reason = 'Evaluasi pembelian masih memerlukan verifikasi.';
+    }
+
+    if (
+        $economicProvisional
+        && in_array($decisionStatus, [
+            'NEGOTIATE_OR_REVIEW',
+            'POTENTIALLY_WORTHWHILE',
+        ], true)
+    ) {
+        $reason .= ' Referensi harga belum terverifikasi.';
+    }
+
+} else {
+    $recommendation = null;
+
+    $reason = $this->missingEconomicReason(
+        $missingEconomicData
+    );
+
+    if (in_array(
+        $assessmentResult->classification,
+        ['bersyarat', 'unverified'],
+        true
+    )) {
+        $recommendation = 'BERSYARAT';
+
+        $reason = 'Kondisi perangkat memerlukan perhatian; '
+            . 'data ekonomi belum lengkap '
+            . 'untuk perbandingan harga.';
+    }
+}
+
 
         return [
             'recommendation' => $recommendation,
@@ -114,10 +195,16 @@ class PurchaseRecommendationService
             'decision_status' => $decisionStatus,
             'technical_blocker' => $technicalBlocker,
             'market_value_fresh' => $marketValueFresh,
+            'market_value_source' => $marketValue?->data_source,
+            'market_value_is_ai_estimated' => $isAiEstimated,
+            'economic_provisional' => $economicProvisional,
+            'market_value_expires_at' => $marketValue?->expires_at?->toIso8601String(),
             'missing_economic_data' => $missingEconomicData,
             'defect_count' => $defectCount,
             'has_compound_defects' => $hasCompoundDefects,
-            'overall_grade' => $this->determineOverallGrade($recommendation, $defectCount, $technicalBlocker),
+            'overall_grade' => $decisionStatus === 'INSUFFICIENT_TECHNICAL_DATA'
+                ? null
+                : $this->determineOverallGrade($recommendation, $defectCount, $technicalBlocker),
             'buyer_safety_checklist' => $this->buyerSafetyChecklist(),
             'target_offer_price' => $this->targetOfferPrice($effectiveCost, $marketValue),
         ];
@@ -143,7 +230,10 @@ class PurchaseRecommendationService
             $missing[] = 'market_value';
         }
 
-        if ($marketValue !== null && $marketValue->observed_at !== null && $this->isStaleMarketValue($marketValue->observed_at)) {
+       if (
+            $marketValue !== null
+            && ! $this->isMarketValueFresh($marketValue)
+        ) {
             $missing[] = 'market_value_stale';
         }
 
@@ -203,14 +293,16 @@ class PurchaseRecommendationService
             || in_array((string) ($assessmentResult->risk_level ?? ''), config('purchase_economics.high_risk_levels', []), true);
     }
 
-    private function isMarketValueFresh(?MarketValue $marketValue): bool
-    {
-        if ($marketValue === null || $marketValue->observed_at === null) {
-            return true;
-        }
+     private function isMarketValueFresh(
+            ?MarketValue $marketValue
+        ): bool {
+            if ($marketValue === null) {
+                return false;
+            }
 
-        return ! $this->isStaleMarketValue($marketValue->observed_at);
-    }
+            return app(MarketValueService::class)
+                ->isUsable($marketValue);
+                }
 
     private function isStaleMarketValue(\DateTimeInterface $observedAt): bool
     {
@@ -266,23 +358,53 @@ class PurchaseRecommendationService
         ];
     }
 
-    private function targetOfferPrice(array $effectiveCost, ?MarketValue $marketValue): ?string
-    {
-        if ($marketValue === null || $marketValue->market_price_min === null) {
-            return null;
-        }
-
-        $marketMinUnits = $this->minorUnits($marketValue->market_price_min);
-        $repairMaxUnits = (isset($effectiveCost['repair_cost_max']) && $effectiveCost['repair_cost_max'] !== null)
-            ? $this->minorUnits((string) $effectiveCost['repair_cost_max'])
-            : 0;
-
-        // Safe offer: market minimum minus repair max minus 5% negotiation room
-        $bufferUnits = (int) round($marketMinUnits * 0.05);
-        $safeOfferUnits = max(0, $marketMinUnits - $repairMaxUnits - $bufferUnits);
-
-        return $this->amountFromMinorUnits($safeOfferUnits);
+    
+private function targetOfferPrice(
+    array $effectiveCost,
+    ?MarketValue $marketValue
+): ?string {
+    if (
+        $marketValue === null
+        || ! $this->isMarketValueFresh($marketValue)
+        || $marketValue->market_price_min === null
+        || ! ($effectiveCost['has_repair_estimate'] ?? false)
+        || ! isset($effectiveCost['repair_cost_max'])
+    ) {
+        return null;
     }
+
+    $marketMinUnits = $this->minorUnits(
+        $marketValue->market_price_min
+    );
+
+    $repairMaxUnits = $this->minorUnits(
+        (string) $effectiveCost['repair_cost_max']
+    );
+
+    $margin = (float) config(
+        'purchase_economics.target_savings_margin',
+        0.05
+    );
+
+    if ($marketValue->isAiGenerated()) {
+        $margin += (float) config(
+            'purchase_economics.ai_estimation_safety_margin',
+            0.10
+        );
+    }
+
+    $bufferUnits = (int) round(
+        $marketMinUnits * $margin
+    );
+
+    $safeOfferUnits = max(
+        0,
+        $marketMinUnits - $repairMaxUnits - $bufferUnits
+    );
+
+    return $this->amountFromMinorUnits($safeOfferUnits);
+}
+
 
     private function amountFromMinorUnits(int $amount): string
     {

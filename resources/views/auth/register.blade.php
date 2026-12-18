@@ -28,15 +28,8 @@
                 <input type="email" name="email" value="{{ old('email') }}" required>
             </label>
 
-            <label class="workspace-field">
-                <span>Password</span>
-                <input type="password" name="password" required>
-            </label>
-
-            <label class="workspace-field">
-                <span>Konfirmasi password</span>
-                <input type="password" name="password_confirmation" required>
-            </label>
+            @include('auth.password-field', ['name' => 'password', 'label' => 'Password', 'autocomplete' => 'new-password'])
+            @include('auth.password-field', ['name' => 'password_confirmation', 'label' => 'Konfirmasi password', 'autocomplete' => 'new-password'])
 
             <button type="submit" class="button button-dark">Daftar</button>
 

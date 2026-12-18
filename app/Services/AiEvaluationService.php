@@ -564,6 +564,19 @@ Setiap item maksimal 300 karakter.
 Gunakan array kosong jika tidak ada informasi yang relevan.
 Jangan menambahkan field lain.
 Jangan menerjemahkan nama field dan nilai enum.
+
+Jika economics.market_value.is_ai_estimated bernilai true,
+jelaskan bahwa nilai pasar merupakan estimasi indikatif AI,
+bukan hasil verifikasi harga pasar aktual.
+
+Jika economics.economic_provisional bernilai true,
+jelaskan bahwa kesimpulan ekonomi masih bersifat sementara.
+
+Jangan mengubah rekomendasi deterministik sistem pakar
+meskipun estimasi harga terlihat menguntungkan.
+
+Sarankan pengguna membandingkan harga dengan penawaran
+pasar aktual sebelum melakukan transaksi.
 PROMPT;
 }
 

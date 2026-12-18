@@ -58,14 +58,14 @@ class MarketValueServiceTest extends TestCase
         $genericValue = $this->createMarketValue($device, [
             'market_price_min' => '7000000.00',
             'market_price_max' => '9000000.00',
-            'observed_at' => '2026-10-01 00:00:00',
+            'observed_at' => now()->subDay(),
         ]);
         $specificValue = $this->createMarketValue($device, [
             'storage_variant' => '256 GB',
             'condition' => 'Bekas baik',
             'market_price_min' => '7500000.00',
             'market_price_max' => '9500000.00',
-            'observed_at' => '2026-09-30 00:00:00',
+            'observed_at' => now()->subDays(2),
         ]);
 
         $selectedMarketValue = app(MarketValueService::class)->forDevice(

@@ -69,7 +69,7 @@ class PurchaseRecommendationServiceTest extends TestCase
     }
 
     #[Test]
-    public function an_attractive_after_repair_evaluation_can_override_a_conditional_technical_classification(): void
+    public function an_attractive_after_repair_evaluation_cannot_override_a_conditional_diagnosis(): void
     {
         $evaluation = $this->evaluate(
             'bersyarat',
@@ -78,7 +78,7 @@ class PurchaseRecommendationServiceTest extends TestCase
             $this->marketValue('2600000.00', '3000000.00')
         );
 
-        $this->assertSame('LAYAK', $evaluation['recommendation']);
+        $this->assertSame('BERSYARAT', $evaluation['recommendation']);
         $this->assertSame('ATTRACTIVE_AFTER_REPAIR', $evaluation['decision_status']);
         $this->assertTrue($evaluation['economic_available']);
     }
@@ -257,6 +257,9 @@ class PurchaseRecommendationServiceTest extends TestCase
                 $device->marketValues()->create([
                     'market_price_min' => $case['market_min'],
                     'market_price_max' => $case['market_max'],
+                    'data_source' => MarketValue::SOURCE_MANUAL,
+                    'source' => 'Referensi pasar pengujian',
+                    'observed_at' => now(),
                 ]);
             }
 
@@ -422,11 +425,16 @@ class PurchaseRecommendationServiceTest extends TestCase
         ];
     }
 
-    private function marketValue(string $minimum, string $maximum): MarketValue
-    {
-        return new MarketValue([
-            'market_price_min' => $minimum,
-            'market_price_max' => $maximum,
-        ]);
-    }
+    private function marketValue(
+    string $minimum,
+    string $maximum
+): MarketValue {
+    return new MarketValue([
+        'market_price_min' => $minimum,
+        'market_price_max' => $maximum,
+        'data_source' => MarketValue::SOURCE_MANUAL,
+        'source' => 'Referensi pasar pengujian',
+        'observed_at' => now(),
+    ]);
+}
 }

@@ -4,10 +4,10 @@ namespace Tests\Feature\Http\Controllers;
 
 use App\Models\Device;
 use App\Models\User;
-use Database\Seeders\DeviceSeeder;
-use Database\Seeders\MarketValueSeeder;
+use App\Services\AI\AiDeviceCatalogService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -15,289 +15,378 @@ class DeviceCatalogControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    #[Test]
-    public function android_search_renders_matching_mobile_api_devices(): void
+    protected function setUp(): void
     {
+        parent::setUp();
+
         $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
+
         Http::preventStrayRequests();
-        Http::fake([
-            'https://api.mobileapi.dev/devices/search/*' => Http::response([
-                'devices' => [$this->apiDevice([
-                    'id' => 201,
-                    'name' => 'Samsung Galaxy S24',
-                    'manufacturer_name' => 'Samsung',
-                    'device_type' => 'Smartphone',
-                    'model_numbers' => ['SM-S921B'],
-                    'colors' => null,
-                    'hardware' => null,
-                ])],
-            ]),
-        ]);
-
-        $this->post(route('devices.search'), ['name' => 'Samsung Galaxy S24'])
-            ->assertOk()
-            ->assertSee('Samsung Galaxy S24')
-            ->assertSee('Samsung')
-            ->assertSee('SM-S921B')
-            ->assertSee('Lihat Preview')
-            ->assertSee('<dt>Processor</dt>', false)
-            ->assertSee('<dd>Tidak tersedia</dd>', false)
-            ->assertDontSee('Warna');
-
-        $this->assertDatabaseCount('devices', 0);
-        Http::assertSentCount(1);
     }
 
     #[Test]
-    public function iphone_search_renders_matching_mobile_api_devices(): void
+    public function android_search_renders_matching_ai_devices(): void
     {
-        $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.mobileapi.dev/devices/search/*' => Http::response([
-                'devices' => [$this->apiDevice([
-                    'id' => 202,
-                    'name' => 'iPhone 15',
-                    'manufacturer_name' => 'Apple',
-                    'device_type' => 'Smartphone',
-                    'model_numbers' => ['A3090'],
-                    'storage' => ['128GB'],
-                    'screen_resolution' => '2556 x 1179',
-                    'battery_capacity' => '3349 mAh',
-                    'camera' => ['48 MP'],
-                    'release_date' => '2023-09-22',
-                    'hardware' => [
-                        'ram' => '8GB',
-                        'processor' => 'A16 Bionic',
-                        'operating_system' => 'iOS 17',
-                        'network' => '5G',
-                    ],
-                    'image_url' => 'https://example.com/iphone-15.jpg',
-                ])],
-            ]),
+        $device = $this->aiDevice();
+
+        $this->mockCatalog(
+            'Samsung Galaxy S24',
+            [$device]
+        );
+
+        $this->post(route('devices.search'), [
+            'name' => 'Samsung Galaxy S24',
+        ])
+            ->assertOk()
+            ->assertSee('Galaxy S24')
+            ->assertSee('Samsung')
+            ->assertSee('SM-S921B')
+            ->assertSee('Lihat Preview');
+
+        $this->assertDatabaseCount('devices', 0);
+
+        Http::assertNothingSent();
+    }
+
+    #[Test]
+    public function iphone_search_renders_matching_ai_devices(): void
+    {
+        $device = $this->aiDevice([
+            'catalog_key' => 'apple-iphone-15',
+            'name' => 'iPhone 15',
+            'manufacturer_name' => 'Apple',
+            'model_numbers' => ['A3090'],
+            'image_url' => 'https://example.com/iphone-15.jpg',
+            'hardware' => [
+                'processor' => 'A16 Bionic',
+                'ram' => ['6GB'],
+                'os' => 'iOS 17',
+                'network' => ['5G'],
+            ],
         ]);
 
-        $this->post(route('devices.search'), ['name' => 'iPhone 15'])
+        $this->mockCatalog('iPhone 15', [$device]);
+
+        $this->post(route('devices.search'), [
+            'name' => 'iPhone 15',
+        ])
             ->assertOk()
             ->assertSee('iPhone 15')
             ->assertSee('Apple')
-            ->assertSee('id="device-preview-0"', false)
-            ->assertSee('https://example.com/iphone-15.jpg')
             ->assertSee('A3090')
             ->assertSee('128GB')
-            ->assertSee('8GB')
-            ->assertSee('2556 x 1179')
             ->assertSee('A16 Bionic')
-            ->assertSee('3349 mAh')
-            ->assertSee('48 MP')
-            ->assertSee('iOS 17')
-            ->assertSee('5G')
-            ->assertSee('2023-09-22')
+            ->assertSee('https://example.com/iphone-15.jpg')
             ->assertSee('Lihat Preview')
-            ->assertSee('Kembali')
-            ->assertSee('Simpan ke Katalog')
-            ->assertSee('action="'.route('devices.select').'"', false)
-            ->assertDontSee('image_b64');
+            ->assertSee('Simpan ke Katalog');
 
         $this->assertDatabaseCount('devices', 0);
-        Http::assertSentCount(1);
+
+        Http::assertNothingSent();
     }
 
     #[Test]
-    public function empty_search_keyword_redirects_with_a_validation_error_without_calling_mobile_api(): void
+    public function empty_search_keyword_redirects_with_validation_error(): void
     {
-        $this->actingAs(User::factory()->create());
-        Http::preventStrayRequests();
+        $this->mock(
+            AiDeviceCatalogService::class,
+            function (MockInterface $mock) {
+                $mock->shouldNotReceive('searchDevices');
+            }
+        );
 
         $this->from(route('devices.index'))
-            ->post(route('devices.search'), ['name' => ''])
+            ->post(route('devices.search'), [
+                'name' => '',
+            ])
             ->assertRedirect(route('devices.index'))
             ->assertSessionHasErrors('name');
+
+        Http::assertNothingSent();
     }
 
     #[Test]
     public function search_with_no_matches_displays_an_empty_result_message(): void
     {
-        $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.mobileapi.dev/devices/search/*' => Http::response(['devices' => []]),
-        ]);
+        $this->mockCatalog('Unknown model', []);
 
-        $this->post(route('devices.search'), ['name' => 'Unknown model'])
+        $this->post(route('devices.search'), [
+            'name' => 'Unknown model',
+        ])
             ->assertOk()
             ->assertSee('Tidak ada perangkat yang cocok.');
-    }
-
-    #[Test]
-    public function mobile_api_error_returns_a_safe_catalog_error(): void
-    {
-        $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.mobileapi.dev/devices/search/*' => Http::response(['message' => 'private upstream detail'], 503),
-        ]);
-
-        $this->followingRedirects()
-            ->post(route('devices.search'), ['name' => 'iPhone 15'])
-            ->assertOk()
-            ->assertSee('Katalog perangkat sedang tidak dapat diakses.')
-            ->assertDontSee('private upstream detail')
-            ->assertDontSee('test-token');
-    }
-
-    #[Test]
-    public function selecting_a_device_saves_canonical_api_data_and_ignores_browser_specifications(): void
-    {
-        $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.mobileapi.dev/devices/search/*' => Http::response([
-                'devices' => [$this->apiDevice([
-                    'id' => 203,
-                    'name' => 'Xiaomi Redmi Note 13',
-                    'manufacturer_name' => 'Xiaomi',
-                    'device_type' => 'Smartphone',
-                    'model_numbers' => ['2312DRAABG'],
-                    'image_url' => 'https://example.com/redmi-note-13.jpg',
-                    'image_b64' => 'upstream-base64-must-not-be-saved',
-                ])],
-            ]),
-        ]);
-
-        $this->post(route('devices.select'), [
-            'mobile_api_id' => '203',
-            'name' => 'Xiaomi Redmi Note 13',
-            'manufacturer_name' => 'Forged manufacturer',
-            'hardware' => 'Forged hardware',
-            'image_url' => 'https://attacker.example/image.jpg',
-            'image_b64' => 'forged-base64',
-        ])
-            ->assertRedirect(route('devices.index'))
-            ->assertSessionHas('status', 'Perangkat berhasil disimpan ke katalog.');
-
-        $device = Device::query()->where('mobile_api_id', '203')->firstOrFail();
-
-        $this->assertSame('Xiaomi', $device->manufacturer_name);
-        $this->assertSame('2312DRAABG', $device->model_numbers[0]);
-        $this->assertSame('https://example.com/redmi-note-13.jpg', $device->image_url);
-        $this->assertArrayNotHasKey('image_b64', $device->getAttributes());
-        $this->assertDatabaseCount('devices', 1);
-
-        $this->get(route('devices.index'))
-            ->assertOk()
-            ->assertSee('Xiaomi Redmi Note 13')
-            ->assertSee('Perangkat berhasil disimpan ke katalog.');
-    }
-
-    #[Test]
-    public function selecting_an_already_saved_mobile_api_id_does_not_create_a_duplicate_or_call_mobile_api(): void
-    {
-        $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
-        Http::preventStrayRequests();
-
-        Device::query()->create([
-            'mobile_api_id' => '204',
-            'name' => 'OPPO Reno',
-            'manufacturer_name' => 'OPPO',
-        ]);
-
-        $this->post(route('devices.select'), [
-            'mobile_api_id' => '204',
-            'name' => 'OPPO Reno',
-        ])
-            ->assertRedirect(route('devices.index'))
-            ->assertSessionHas('status', 'Perangkat ini sudah tersimpan di katalog.');
-
-        $this->assertDatabaseCount('devices', 1);
-    }
-
-    #[Test]
-    public function selecting_an_id_missing_from_mobile_api_results_does_not_save_a_device(): void
-    {
-        $this->actingAs(User::factory()->create());
-        $this->configureMobileApi();
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.mobileapi.dev/devices/search/*' => Http::response([
-                'devices' => [$this->apiDevice([
-                    'id' => 205,
-                    'name' => 'Google Pixel 9',
-                ])],
-            ]),
-        ]);
-
-        $this->post(route('devices.select'), [
-            'mobile_api_id' => '999',
-            'name' => 'Google Pixel 9',
-        ])
-            ->assertRedirect(route('devices.index'))
-            ->assertSessionHasErrors([
-                'catalog' => 'Perangkat tidak lagi tersedia dari katalog. Silakan cari ulang.',
-            ]);
 
         $this->assertDatabaseCount('devices', 0);
     }
 
     #[Test]
-    public function seeded_phone_catalog_displays_market_price_estimates_without_mobile_api_requests(): void
+    public function ai_error_returns_a_safe_catalog_error(): void
     {
-        $this->actingAs(User::factory()->create());
-        $this->seed([DeviceSeeder::class, MarketValueSeeder::class]);
-        Http::preventStrayRequests();
+        $this->mock(
+            AiDeviceCatalogService::class,
+            function (MockInterface $mock) {
+                $mock->shouldReceive('searchDevices')
+                    ->once()
+                    ->with('iPhone 15')
+                    ->andReturn([
+                        'status' => 'unavailable',
+                        'provider' => 'gemini',
+                        'reason' => 'provider_error',
+                        'devices' => [],
+                        'generated_at' => null,
+                    ]);
+            }
+        );
 
-        $this->get(route('devices.index'))
-            ->assertOk()
-            ->assertSee('iPhone 13')
-            ->assertSee('Galaxy S24')
-            ->assertSee('Estimasi pasar kondisi baik (128GB)')
-            ->assertSee('Rp 6.000.000')
-            ->assertSee('Rp 8.100.000')
-            ->assertSee('Estimasi pasar; bukan harga transaksi pasti.');
+        $this->from(route('devices.index'))
+            ->post(route('devices.search'), [
+                'name' => 'iPhone 15',
+            ])
+            ->assertRedirect(route('devices.index'))
+            ->assertSessionHasErrors();
 
-        $this->assertDatabaseHas('market_values', [
-            'storage_variant' => '128GB',
-            'condition' => 'baik',
-            'market_price_min' => 6000000,
-            'market_price_max' => 8100000,
-        ]);
+        $this->assertDatabaseCount('devices', 0);
+
         Http::assertNothingSent();
     }
 
-    /**
-     * @param  array<string, mixed>  $overrides
-     * @return array<string, mixed>
-     */
-    private function apiDevice(array $overrides = []): array
+    #[Test]
+    public function selecting_a_device_saves_canonical_ai_data(): void
     {
-        return array_merge([
-            'id' => 1,
-            'name' => 'Generic Device',
-            'manufacturer_name' => 'Generic manufacturer',
-            'device_type' => 'Smartphone',
-            'model_numbers' => [],
-            'colors' => [],
+        $device = $this->aiDevice();
+
+        $this->mockCatalog(
+            'Samsung Galaxy S24',
+            [$device]
+        );
+
+        $this->post(route('devices.search'), [
+            'name' => 'Samsung Galaxy S24',
+        ])->assertOk();
+
+        $this->post(route('devices.select'), [
+            'selection_key' => 'ai:samsung-galaxy-s24',
+            'manufacturer_name' => 'Forged manufacturer',
+            'hardware' => 'Forged hardware',
+            'image_url' => 'https://attacker.example/image.jpg',
+        ])->assertRedirect(route('devices.index'));
+
+        $savedDevice = Device::query()
+            ->where('catalog_key', 'samsung-galaxy-s24')
+            ->firstOrFail();
+
+        $this->assertSame(
+            'Samsung',
+            $savedDevice->manufacturer_name
+        );
+
+        $this->assertSame(
+            'SM-S921B',
+            $savedDevice->model_numbers[0]
+        );
+
+        $this->assertSame(
+            'https://example.com/galaxy-s24.jpg',
+            $savedDevice->image_url
+        );
+
+        $this->assertSame(
+            'gemini',
+            $savedDevice->data_source
+        );
+
+        $this->assertNull($savedDevice->mobile_api_id);
+
+        $this->assertDatabaseCount('devices', 1);
+
+        $this->assertDatabaseHas('market_values', [
+            'device_id' => $savedDevice->id,
+            'storage_variant' => '128GB',
+            'condition' => 'baik',
+            'data_source' => 'gemini',
+            'market_price_min' => 6000000,
+            'market_price_max' => 7500000,
+        ]);
+
+        Http::assertNothingSent();
+    }
+
+    #[Test]
+    public function selecting_a_saved_device_does_not_create_a_duplicate(): void
+    {
+        $device = Device::query()->create([
+            'catalog_key' => 'oppo-reno',
+            'name' => 'Reno',
+            'manufacturer_name' => 'OPPO',
+            'device_type' => 'smartphone',
+            'data_source' => 'gemini',
+        ]);
+
+        $this->mock(
+            AiDeviceCatalogService::class,
+            function (MockInterface $mock) {
+                $mock->shouldNotReceive('searchDevices');
+            }
+        );
+
+        $this->post(route('devices.select'), [
+            'selection_key' => 'local:'.$device->id,
+        ])->assertRedirect(route('devices.index'));
+
+        $this->assertDatabaseCount('devices', 1);
+
+        Http::assertNothingSent();
+    }
+
+    #[Test]
+    public function selecting_an_unknown_ai_device_does_not_save_it(): void
+    {
+        $this->mock(
+            AiDeviceCatalogService::class,
+            function (MockInterface $mock) {
+                $mock->shouldNotReceive('searchDevices');
+            }
+        );
+
+        $this->post(route('devices.select'), [
+            'selection_key' => 'ai:unknown-device',
+        ])
+            ->assertRedirect(route('devices.index'))
+            ->assertSessionHasErrors();
+
+        $this->assertDatabaseCount('devices', 0);
+
+        Http::assertNothingSent();
+    }
+
+    #[Test]
+    public function saved_catalog_displays_active_ai_market_prices(): void
+    {
+        $device = Device::query()->create([
+            'catalog_key' => 'samsung-galaxy-s24',
+            'name' => 'Galaxy S24',
+            'manufacturer_name' => 'Samsung',
+            'device_type' => 'smartphone',
+            'data_source' => 'gemini',
             'storage' => ['128GB'],
-            'screen_resolution' => null,
-            'weight' => null,
-            'thickness' => null,
-            'release_date' => null,
-            'camera' => null,
-            'battery_capacity' => null,
-            'hardware' => null,
-            'image_url' => null,
+        ]);
+
+        $device->marketValues()->create(
+            $this->aiMarketValue()
+        );
+
+        $this->get(route('devices.index'))
+            ->assertOk()
+            ->assertSee('Galaxy S24')
+            ->assertSee('Rp 6.000.000')
+            ->assertSee('Rp 7.500.000')
+            ->assertSee('Estimasi Gemini AI')
+            ->assertSee('Belum diverifikasi');
+
+        Http::assertNothingSent();
+    }
+
+    #[Test]
+    public function local_search_does_not_call_ai_service(): void
+    {
+        Device::query()->create([
+            'catalog_key' => 'samsung-galaxy-s24',
+            'name' => 'Galaxy S24',
+            'manufacturer_name' => 'Samsung',
+            'device_type' => 'smartphone',
+            'data_source' => 'gemini',
+        ]);
+
+        $this->mock(
+            AiDeviceCatalogService::class,
+            function (MockInterface $mock) {
+                $mock->shouldNotReceive('searchDevices');
+            }
+        );
+
+        $this->post(route('devices.search'), [
+            'name' => 'Samsung Galaxy S24',
+        ])
+            ->assertOk()
+            ->assertSee('Galaxy S24');
+
+        Http::assertNothingSent();
+    }
+
+    private function mockCatalog(
+        string $query,
+        array $devices
+    ): void {
+        $this->mock(
+            AiDeviceCatalogService::class,
+            function (MockInterface $mock) use ($query, $devices) {
+                $mock->shouldReceive('searchDevices')
+                    ->once()
+                    ->with($query)
+                    ->andReturn([
+                        'status' => 'available',
+                        'provider' => 'gemini',
+                        'reason' => null,
+                        'devices' => $devices,
+                        'generated_at' => now()->toIso8601String(),
+                    ]);
+            }
+        );
+    }
+
+    private function aiDevice(array $overrides = []): array
+    {
+        return array_replace([
+            'catalog_key' => 'samsung-galaxy-s24',
+            'name' => 'Galaxy S24',
+            'manufacturer_name' => 'Samsung',
+            'device_type' => 'smartphone',
+            'data_source' => 'gemini',
+            'model_numbers' => ['SM-S921B'],
+            'colors' => ['Black'],
+            'storage' => ['128GB', '256GB'],
+            'screen_resolution' => ['2340 x 1080'],
+            'weight' => ['167 g'],
+            'thickness' => ['7.6 mm'],
+            'release_date' => ['2024-01'],
+            'camera' => ['50 MP'],
+            'battery_capacity' => ['4000 mAh'],
+            'hardware' => [
+                'processor' => 'Exynos 2400',
+                'ram' => ['8GB'],
+                'os' => 'Android 14',
+                'network' => ['5G'],
+            ],
+            'image_url' => 'https://example.com/galaxy-s24.jpg',
+            'specification_sources' => [
+                'https://example.com/specifications',
+            ],
+            'specifications_verified_at' => null,
+            'capabilities' => [
+                'fingerprint' => true,
+                'nfc' => true,
+                'five_g' => true,
+            ],
+            'market_values' => [
+                $this->aiMarketValue(),
+            ],
         ], $overrides);
     }
 
-    private function configureMobileApi(): void
+    private function aiMarketValue(): array
     {
-        config()->set('services.mobile_api.base_url', 'https://api.mobileapi.dev');
-        config()->set('services.mobile_api.key', 'test-token');
+        return [
+            'storage_variant' => '128GB',
+            'condition' => 'baik',
+            'market_price_min' => 6000000,
+            'market_price_max' => 7500000,
+            'source' => 'Estimasi indikatif Gemini AI.',
+            'data_source' => 'gemini',
+            'valuation_method' => 'ai_estimation',
+            'source_references' => null,
+            'sample_count' => null,
+            'observed_at' => null,
+            'expires_at' => now()->addDays(30),
+        ];
     }
 }

@@ -23,10 +23,7 @@
                 <input type="email" name="email" value="{{ old('email') }}" required autofocus>
             </label>
 
-            <label class="workspace-field">
-                <span>Password</span>
-                <input type="password" name="password" required>
-            </label>
+            @include('auth.password-field', ['name' => 'password', 'label' => 'Password', 'autocomplete' => 'current-password'])
 
             <label class="checkbox-field">
                 <input type="checkbox" name="remember" value="1">

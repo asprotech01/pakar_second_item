@@ -40,7 +40,13 @@
                 <h2 id="selected-device-heading">{{ $selectedDevice->name }}</h2>
                 <p>{{ $selectedDevice->manufacturer_name ?: 'Merek tidak tersedia' }} · {{ $selectedDevice->device_type ?: 'Jenis tidak tersedia' }}</p>
                 @php
-                    $marketValue = $selectedDevice->marketValues->first(fn ($marketValue) => $marketValue->condition === 'baik');
+                   $marketValue = app(
+                    \App\Services\MarketValueService::class
+                )->forDevice(
+                    $selectedDevice,
+                    null,
+                    'baik'
+                );
                 @endphp
                 @if ($marketValue)
                 @if ($marketValue->data_source === 'gemini')
@@ -359,26 +365,82 @@
             <div class="catalog-saved-list">
                 @foreach ($savedDevices as $device)
                     @php
-                        $marketValue = $device->marketValues->first(fn ($marketValue) => $marketValue->condition === 'baik');
+                        $marketValue = app(
+                    \App\Services\MarketValueService::class
+                )->forDevice(
+                    $device,
+                    null,
+                    'baik'
+                );
                     @endphp
                     <article class="catalog-saved-row">
                         <div>
                             <h3>{{ $device->name }}</h3>
                             <p>{{ $device->manufacturer_name ?: 'Merek tidak tersedia' }} · {{ $device->device_type ?: 'Jenis tidak tersedia' }}</p>
-                            @if ($marketValue)
-                                <p class="catalog-market-estimate">
-                                    Estimasi pasar kondisi baik ({{ $marketValue->storage_variant ?: 'semua storage' }}):
-                                    Rp {{ number_format((float) $marketValue->market_price_min, 0, ',', '.') }} –
-                                    Rp {{ number_format((float) $marketValue->market_price_max, 0, ',', '.') }}
-                                </p>
-                                @if (filled($marketValue->source))
-                                    <small class="catalog-market-source">{{ $marketValue->source }}</small>
+                           
+                    @if ($marketValue)
+                        <p class="catalog-market-estimate">
+                            Estimasi pasar kondisi baik ({{ $marketValue->storage_variant ?: 'semua storage' }}):
+
+                            Rp {{ number_format((float) $marketValue->market_price_min, 0, ',', '.') }} –
+                            Rp {{ number_format((float) $marketValue->market_price_max, 0, ',', '.') }}
+                        </p>
+
+                        @if ($marketValue->isAiGenerated())
+                            <div class="catalog-price-information">
+                                <small>
+                                    Sumber: Estimasi Gemini AI
+                                </small>
+
+                                <small>
+                                    Diperbarui:
+                                    {{ $marketValue->created_at?->format('d/m/Y') }}
+                                </small>
+
+                                @if ($marketValue->expires_at)
+                                    <small>
+                                        Berlaku hingga:
+                                        {{ $marketValue->expires_at->format('d/m/Y') }}
+                                    </small>
                                 @endif
-                            @else
-                                <p class="catalog-market-estimate">Estimasi harga pasar belum tersedia.</p>
+
+                                <small>
+                                    Belum diverifikasi terhadap harga pasar aktual.
+                                </small>
+                            </div>
+                        @elseif (filled($marketValue->source))
+                            <small class="catalog-market-source">
+                                {{ $marketValue->source }}
+                            </small>
+                        @endif
+                    @else
+                        <p class="catalog-market-estimate">
+                            Estimasi harga aktif belum tersedia.
+                            Silakan perbarui data perangkat.
+                        </p>
+                    @endif
+
+                        </div>
+                        
+                        <div class="catalog-saved-actions">
+                            <span class="result-pill result-pending">
+                                Tersimpan
+                            </span>
+
+                            @if (auth()->user()?->is_admin)
+                                <form method="POST"
+                                    action="{{ route('devices.refresh', $device) }}"
+                                    onsubmit="return confirm('Perbarui spesifikasi dan estimasi harga perangkat ini?')">
+                                    @csrf
+
+                                    <button class="button button-quiet"
+                                            type="submit">
+                                        Perbarui Data
+                                    </button>
+                                </form>
                             @endif
                         </div>
-                        <span class="result-pill result-pending">Tersimpan</span>
+
                     </article>
                 @endforeach
             </div>

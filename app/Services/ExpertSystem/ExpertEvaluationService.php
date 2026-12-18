@@ -51,7 +51,9 @@ class ExpertEvaluationService
             $certainty['certainty_by_fact'],
             $certainty['rule_contributions']
         );
-        $selectedConclusion = $conclusions[0] ?? null;
+        $selectedConclusion = isset($conclusions[0]) && $conclusions[0]['certainty'] > 0
+            ? $conclusions[0]
+            : null;
         $confidence = max(0, (float) ($selectedConclusion['certainty'] ?? 0)) * 100;
         $combinedSupport = $selectedConclusion === null
             ? null

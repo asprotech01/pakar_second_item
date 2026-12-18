@@ -1,6 +1,18 @@
 import './theme-toggle';
 
 document.addEventListener('DOMContentLoaded', () => {
+	document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+		const input = document.getElementById(button.getAttribute('aria-controls'));
+		if (!input) return;
+		const label = document.querySelector(`label[for="${input.id}"]`)?.textContent ?? 'Password';
+		button.addEventListener('click', () => {
+			const visible = input.type === 'password';
+			input.type = visible ? 'text' : 'password';
+			button.textContent = visible ? 'Sembunyikan' : 'Lihat';
+			button.setAttribute('aria-pressed', String(visible));
+			button.setAttribute('aria-label', `${visible ? 'Sembunyikan' : 'Tampilkan'} ${label}`);
+		});
+	});
 	document.addEventListener('click', (event) => {
 		const openButton = event.target.closest('[data-open-device-preview]');
 		if (openButton) {

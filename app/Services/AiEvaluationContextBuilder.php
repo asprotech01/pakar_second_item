@@ -102,6 +102,10 @@ class AiEvaluationContextBuilder
                     'minimum' => $marketValue->market_price_min,
                     'maximum' => $marketValue->market_price_max,
                     'source' => $marketValue->source,
+                    'data_source' => $marketValue->data_source,
+                    'valuation_method' => $marketValue->valuation_method,
+                    'is_ai_estimated' => $marketValue->isAiGenerated(),
+                    'expires_at' => $marketValue->expires_at?->toDateString(),
                     'observed_at' => $marketValue->observed_at?->toDateString(),
                     'storage_variant' => $marketValue->storage_variant,
                     'condition' => $marketValue->condition,
@@ -109,6 +113,8 @@ class AiEvaluationContextBuilder
                 'decision_status' => $purchaseRecommendation['decision_status'],
                 'economic_data_missing' => $purchaseRecommendation['missing_economic_data'],
                 'economic_available' => $purchaseRecommendation['economic_available'],
+                'economic_provisional' =>
+                $purchaseRecommendation['economic_provisional'] ?? false,
             ],
             'deterministic_recommendation' => [
                 'label' => $purchaseRecommendation['recommendation'],

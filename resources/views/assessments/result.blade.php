@@ -168,12 +168,43 @@
                 @if ($marketValue->storage_variant || $marketValue->condition)
                     <p>{{ collect([$marketValue->storage_variant, $marketValue->condition])->filter()->implode(' · ') }}</p>
                 @endif
-                @if ($marketValue->source)
-                    <p>Sumber: {{ $marketValue->source }}</p>
-                @endif
-                @if ($marketValue->observed_at)
-                    <p>Diamati: {{ $marketValue->observed_at->format('d M Y') }}</p>
-                @endif
+                
+@if ($marketValue->isAiGenerated())
+    <div class="market-source-details">
+        <span class="market-source-label">
+            Estimasi Gemini AI
+        </span>
+
+        <p>
+            Diperbarui:
+            {{ $marketValue->created_at?->format('d M Y') ?? '-' }}
+        </p>
+
+        @if ($marketValue->expires_at)
+            <p>
+                Berlaku hingga:
+                {{ $marketValue->expires_at->format('d M Y') }}
+            </p>
+        @endif
+
+        <div class="market-source-notice">
+            Harga merupakan estimasi indikatif AI dan belum
+            diverifikasi terhadap harga pasar aktual.
+        </div>
+    </div>
+@else
+    @if ($marketValue->source)
+        <p>Sumber: {{ $marketValue->source }}</p>
+    @endif
+
+    @if ($marketValue->observed_at)
+        <p>
+            Diamati:
+            {{ $marketValue->observed_at->format('d M Y') }}
+        </p>
+    @endif
+@endif
+
             </article>
         @else
             @if ($assessmentSession->device && $assessmentSession->storage_variant)
@@ -214,6 +245,7 @@
             </div>
             @if ($purchaseRecommendation['recommendation'] !== null)
                 <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    @if ($purchaseRecommendation['overall_grade'] !== null)
                     @php
                         $gradeBadge = match ($purchaseRecommendation['overall_grade'] ?? '') {
                             'GRADE_A' => ['label' => 'GRADE A · SANGAT LAYAK', 'class' => 'badge-success'],
@@ -222,6 +254,7 @@
                         };
                     @endphp
                     <span class="badge {{ $gradeBadge['class'] }}" style="padding: 5px 10px; font-size: 10px; letter-spacing: 0.5px;">{{ $gradeBadge['label'] }}</span>
+                    @endif
                     <span class="purchase-evaluation-status">{{ $purchaseRecommendation['recommendation'] }}</span>
                 </div>
             @endif
@@ -240,14 +273,67 @@
                 <p class="purchase-evaluation-reason">{{ $purchaseRecommendation['reason'] }}</p>
             @endif
 
-            @if (! empty($purchaseRecommendation['target_offer_price']) && $purchaseRecommendation['recommendation'] === 'BERSYARAT')
-                <div class="safe-offer-box" style="margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: rgba(8, 145, 178, 0.08); border: 1px solid rgba(8, 145, 178, 0.25);">
-                    <strong style="color: var(--tech-cyan); display: block; font-size: 12px; margin-bottom: 2px;">💡 Panduan Negosiasi Harga Aman:</strong>
-                    <span style="font-size: 11.5px; color: var(--ink);">
-                        Tawarkan harga maksimal sekitar <strong>Rp {{ number_format((float) $purchaseRecommendation['target_offer_price'], 0, ',', '.') }}</strong> untuk memberi ruang pengeluaran biaya perbaikan agar tetap menguntungkan dibanding harga pasar.
-                    </span>
+
+            @if ($purchaseRecommendation['economic_provisional'] ?? false)
+                <div class="economic-provisional-notice">
+                    <strong>Evaluasi ekonomi sementara</strong>
+
+                    <p>
+                        Referensi harga perangkat belum terverifikasi
+                        terhadap harga pasar aktual.
+                    </p>
+
+                    <p>
+                        Bandingkan harga dengan perangkat sejenis sebelum
+                        mengambil keputusan pembelian.
+                        Diagnosis teknis dan Certainty Factor tetap
+                        berdasarkan hasil pemeriksaan sistem pakar.
+                    </p>
                 </div>
             @endif
+
+
+            
+            @if (
+                ! empty($purchaseRecommendation['target_offer_price'])
+                && $purchaseRecommendation['recommendation'] === 'BERSYARAT'
+            )   
+                <div class="safe-offer-box">
+                    <span class="safe-offer-label">
+                        TARGET HARGA PENAWARAN
+                    </span>
+
+                    <strong class="safe-offer-amount">
+                        Rp {{ number_format(
+                            (float) $purchaseRecommendation['target_offer_price'],
+                            0,
+                            ',',
+                            '.'
+                        ) }}
+                    </strong>
+
+                    <p>
+                        Target penawaran telah memperhitungkan estimasi
+                        biaya perbaikan maksimum dan margin penghematan.
+                    </p>
+
+                    @if ($purchaseRecommendation['market_value_is_ai_estimated'] ?? false)
+                        <div class="safe-offer-margin">
+                            Margin kehati-hatian tambahan:
+                            {{ number_format(
+                                config('purchase_economics.ai_estimation_safety_margin', 0.10) * 100,
+                                0
+                            ) }}%
+                        </div>
+
+                        <p>
+                            Gunakan nominal ini sebagai acuan negosiasi
+                            sementara, bukan jaminan keuntungan.
+                        </p>
+                    @endif
+                </div>
+            @endif
+
 
             @if (! empty($purchaseRecommendation['has_compound_defects']))
                 <div class="compound-defect-alert" style="margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: rgba(225, 29, 72, 0.08); border: 1px solid rgba(225, 29, 72, 0.3);">
@@ -298,7 +384,7 @@
 
     <section class="report-section ai-evaluation-section">
         @php
-            $currentAiProvider = ($aiEvaluation['provider_name'] ?? null) ?: ($aiProviderName ?? 'OpenRouter');
+            $currentAiProvider = ($aiEvaluation['provider_name'] ?? null) ?: ($aiProviderName ?? 'Gemini');
         @endphp
         <div class="section-heading">
             <div>

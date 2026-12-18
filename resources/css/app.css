@@ -256,6 +256,9 @@ textarea { min-height: 92px; resize: vertical; }
 .workspace-selected-device span { color: #718078; }
 .workspace-form-fields { margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .workspace-field { display: block; min-width: 0; }.workspace-field[hidden] { display: none; }.workspace-field > span small { margin-left: 4px; color: #929b91; font-weight: 400; }
+.password-field-control { position: relative; }
+.password-field-control input { padding-right: 100px !important; }
+.password-field-control button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; }
 .workspace-field .field-error, .workspace-device-search .field-error { display: block; margin-top: 5px; color: #a34834; font-size: 10px; }
 .workspace-submit { width: 100%; margin-top: 17px; justify-content: space-between; }
 .device-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -596,4 +599,126 @@ tbody tr:last-child td { border-bottom: none; }
 .catalog-ai-badge {
     background: #263445;
     color: #cbd5e1;
+}
+
+.catalog-saved-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.catalog-saved-actions form {
+    margin: 0;
+}
+
+.catalog-price-information {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: inherit;
+    opacity: 0.8;
+}
+
+
+/* Market value information */
+
+.market-source-details {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 14px;
+}
+
+.market-source-label {
+    display: inline-flex;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: rgba(8, 145, 178, 0.12);
+    color: var(--tech-cyan);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.market-source-details p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.market-source-notice {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--muted);
+    margin-top: 4px;
+}
+
+/* Provisional economic evaluation */
+
+.economic-provisional-notice {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid rgba(217, 119, 6, 0.3);
+    border-left: 3px solid #d97706;
+    border-radius: 10px;
+    background: rgba(217, 119, 6, 0.07);
+}
+
+.economic-provisional-notice strong {
+    display: block;
+    color: var(--ink);
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.economic-provisional-notice p {
+    margin: 4px 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* Target offer price */
+
+.safe-offer-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 18px;
+    border-radius: 12px;
+    background: rgba(8, 145, 178, 0.08);
+    border: 1px solid rgba(8, 145, 178, 0.25);
+}
+
+.safe-offer-label {
+    color: var(--tech-cyan);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
+.safe-offer-amount {
+    display: block;
+    color: var(--ink);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.safe-offer-box p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.safe-offer-margin {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tech-cyan);
 }
