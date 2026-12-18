@@ -15,7 +15,7 @@ Route::post(
 )
     ->middleware('throttle:3,1')
     ->name('devices.refresh');
-    
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
@@ -27,6 +27,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/devices/market-value', [DeviceCatalogController::class, 'marketValue'])->name('devices.market-value');
     Route::get('/devices/autocomplete', [DashboardController::class, 'autocomplete'])->name('devices.autocomplete');
     Route::get('/riwayat', [DashboardController::class, 'history'])->name('assessments.history');
     Route::get('/devices', [DeviceCatalogController::class, 'index'])->name('devices.index');

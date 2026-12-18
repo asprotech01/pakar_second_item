@@ -321,7 +321,7 @@ class AssessmentController extends Controller
         $repairCostEstimates = $repairCostService->estimatesFor($assessmentSession->result);
         $marketValue = $assessmentSession->device === null
             ? null
-            : $marketValueService->forDevice(
+            : $marketValueService->forAssessment(
                 $assessmentSession->device,
                 $assessmentSession->storage_variant
             );

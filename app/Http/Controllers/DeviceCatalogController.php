@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Device;
 use App\Models\DeviceType;
 use App\Services\AI\AiDeviceCatalogService;
+use App\Services\MarketValueService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DeviceCatalogController extends Controller
@@ -20,6 +23,35 @@ class DeviceCatalogController extends Controller
                 ->with('marketValues')
                 ->find(session('selected_device_id'))
         );
+    }
+
+    public function marketValue(
+        Request $request,
+        MarketValueService $marketValueService
+    ): JsonResponse {
+        $validated = $request->validate([
+            'device_id' => ['required', 'integer', 'exists:devices,id'],
+        ]);
+        $device = Device::query()->findOrFail($validated['device_id']);
+        $storageVariants = $device->storageVariants();
+        $storageRules = $storageVariants !== []
+            ? ['required', 'string', 'max:100', Rule::in($storageVariants)]
+            : ['nullable', 'string', 'max:100', Rule::in($storageVariants)];
+        $storageVariant = $request->validate([
+            'storage_variant' => $storageRules,
+        ])['storage_variant'] ?? null;
+        $marketValue = $marketValueService->forAssessment(
+            $device,
+            $storageVariant
+        );
+
+        return response()->json([
+            'available' => $marketValue !== null,
+            'market_value' => $marketValue === null ? null : [
+                'min' => $marketValue->market_price_min,
+                'max' => $marketValue->market_price_max,
+            ],
+        ]);
     }
 
     public function search(

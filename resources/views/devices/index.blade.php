@@ -31,39 +31,14 @@
                 <p class="eyebrow">PERANGKAT TERSIMPAN</p>
                 <h2 id="selected-device-heading">{{ $selectedDevice->name }}</h2>
                 <p>{{ $selectedDevice->manufacturer_name ?: 'Merek tidak tersedia' }} · {{ $selectedDevice->device_type ?: 'Jenis tidak tersedia' }}</p>
-                @php
-                   $marketValue = app(
-                    \App\Services\MarketValueService::class
-                )->forDevice(
-                    $selectedDevice,
-                    null,
-                    'baik'
-                );
-                @endphp
-                @if ($marketValue)
-                @if ($marketValue->data_source === 'gemini')
-                <small class="catalog-ai-disclaimer">
-                    Estimasi Gemini AI — belum terverifikasi.
-
-                    @if ($marketValue->isExpired())
-                        Estimasi telah kedaluwarsa.
-                    @endif
-                </small>
-            @endif
-                                <p class="catalog-market-estimate">
-                        Estimasi pasar kondisi baik ({{ $marketValue->storage_variant ?: 'semua storage' }}):
-                        Rp {{ number_format((float) $marketValue->market_price_min, 0, ',', '.') }} –
-                        Rp {{ number_format((float) $marketValue->market_price_max, 0, ',', '.') }}
-                    </p>
-                @endif
             </div>
             @if ($selectedDevice->image_url && in_array(parse_url($selectedDevice->image_url, PHP_URL_SCHEME), ['http', 'https'], true))
                 <img src="{{ $selectedDevice->image_url }}" alt="Gambar {{ $selectedDevice->name }}" loading="lazy">
             @endif
             @if ($deviceTypes->isNotEmpty())
-                <form class="catalog-assessment-form" method="POST" action="{{ route('assessments.store') }}" data-loading-form>
+                <form class="catalog-assessment-form" method="POST" action="{{ route('assessments.store') }}" data-loading-form data-market-value-url="{{ route('devices.market-value') }}">
                     @csrf
-                    <input type="hidden" name="device_id" value="{{ $selectedDevice->id }}">
+                    <input type="hidden" name="device_id" value="{{ $selectedDevice->id }}" data-device-id>
                     <label for="assessment-device-type">Pilih profil pertanyaan pemeriksaan</label>
                     <select id="assessment-device-type" name="device_type_id" required>
                         <option value="">Pilih profil</option>
@@ -73,7 +48,7 @@
                     </select>
                     @if ($storageVariants->isNotEmpty())
                         <label for="assessment-storage-variant">Storage Variant</label>
-                        <select id="assessment-storage-variant" name="storage_variant" required>
+                        <select id="assessment-storage-variant" name="storage_variant" required data-market-storage-select>
                             <option value="">Pilih storage</option>
                             @foreach ($storageVariants as $storageVariant)
                                 <option value="{{ $storageVariant }}" @selected(old('storage_variant') === $storageVariant)>{{ $storageVariant }}</option>
@@ -81,9 +56,17 @@
                         </select>
                         @error('storage_variant') <span class="field-error">{{ $message }}</span> @enderror
                     @endif
-                    <label for="catalog-purchase-price">Harga Beli <small>opsional</small></label>
-                    <input id="catalog-purchase-price" type="number" name="purchase_price" value="{{ old('purchase_price') }}" min="0.01" max="9999999999999.99" step="0.01" inputmode="decimal" placeholder="Contoh: 2500000">
-                    @error('purchase_price') <span class="field-error">{{ $message }}</span> @enderror
+                    <div class="market-price-status" data-market-value-status role="status" aria-live="polite" hidden></div>
+                    <div class="manual-purchase-price" data-manual-price-field hidden>
+                        <div class="manual-price-copy">
+                            <strong>Harga pasar belum tersedia</strong>
+                            <p>Masukkan harga penawaran penjual jika ingin menghitung estimasi biaya pembelian.</p>
+                        </div>
+                        <label for="catalog-purchase-price">Harga Beli / Harga Penawaran Penjual</label>
+                        <input id="catalog-purchase-price" type="number" name="purchase_price" value="{{ old('purchase_price') }}" min="0.01" max="9999999999999.99" step="0.01" inputmode="decimal" placeholder="Contoh: 1800000" disabled>
+                        <small class="manual-price-helper">Opsional. Jika dikosongkan, pemeriksaan teknis tetap dapat dilanjutkan, tetapi evaluasi ekonomi belum dapat dilakukan secara lengkap.</small>
+                        @error('purchase_price') <span class="field-error">{{ $message }}</span> @enderror
+                    </div>
                     <small>Profil menentukan pertanyaan sistem pakar; pilihan ini tidak mengubah data perangkat katalog.</small>
                     <button class="button button-dark" type="submit">Mulai penilaian perangkat ini <span aria-hidden="true">→</span></button>
                 </form>

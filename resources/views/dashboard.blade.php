@@ -49,6 +49,7 @@
             action="{{ route('assessments.store') }}"
             data-workspace-assessment
             data-autocomplete-url="{{ route('devices.autocomplete') }}"
+            data-market-value-url="{{ route('devices.market-value') }}"
             data-initial-device="{{ $selectedDevice ? json_encode([
                 'id' => $selectedDevice->id,
                 'name' => $selectedDevice->name,
@@ -110,9 +111,14 @@
                     @error('storage_variant') <small class="field-error">{{ $message }}</small> @enderror
                 </label>
 
-                <label class="workspace-field">
-                    <span>Harga beli <small>opsional</small></span>
+                <div class="workspace-field manual-purchase-price" data-manual-price-field hidden>
+                    <div class="manual-price-copy">
+                        <strong>Harga pasar belum tersedia</strong>
+                        <p>Masukkan harga penawaran penjual jika ingin menghitung estimasi biaya pembelian.</p>
+                    </div>
+                    <label for="workspace-purchase-price">Harga Beli / Harga Penawaran Penjual</label>
                     <input
+                        id="workspace-purchase-price"
                         type="number"
                         name="purchase_price"
                         value="{{ old('purchase_price') }}"
@@ -120,10 +126,13 @@
                         max="9999999999999.99"
                         step="0.01"
                         inputmode="decimal"
-                        placeholder="Contoh: 4000000"
+                        placeholder="Contoh: 1800000"
+                        disabled
                     >
+                    <small class="manual-price-helper">Opsional. Jika dikosongkan, pemeriksaan teknis tetap dapat dilanjutkan, tetapi evaluasi ekonomi belum dapat dilakukan secara lengkap.</small>
                     @error('purchase_price') <small class="field-error">{{ $message }}</small> @enderror
-                </label>
+                </div>
+                <p class="market-price-status" data-market-value-status role="status" aria-live="polite" hidden></p>
             </div>
 
             <button class="button button-dark workspace-submit" type="submit" data-loading-label="Menyiapkan pemeriksaan…"><span data-submit-label>Mulai assessment</span> <span aria-hidden="true">→</span><span data-submit-spinner class="ui-spinner ui-spinner-button" aria-hidden="true" hidden></span></button>

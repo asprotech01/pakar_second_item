@@ -12,6 +12,33 @@ class MarketValueService
         ?string $storageVariant = null,
         ?string $condition = null
     ): ?MarketValue {
+        return $this->findForDevice(
+            $device,
+            $storageVariant,
+            $condition,
+            false
+        );
+    }
+
+    public function forAssessment(
+        Device $device,
+        ?string $storageVariant = null,
+        ?string $condition = null
+    ): ?MarketValue {
+        return $this->findForDevice(
+            $device,
+            $storageVariant,
+            $condition,
+            true
+        );
+    }
+
+    private function findForDevice(
+        Device $device,
+        ?string $storageVariant,
+        ?string $condition,
+        bool $requireGenericStorageWhenUnspecified
+    ): ?MarketValue {
         return $device->marketValues()
             ->when(
                 $storageVariant !== null,
@@ -20,6 +47,10 @@ class MarketValueService
                         ->where('storage_variant', $storageVariant)
                         ->orWhereNull('storage_variant')
                 )
+            )
+            ->when(
+                $requireGenericStorageWhenUnspecified && $storageVariant === null,
+                fn ($query) => $query->whereNull('storage_variant')
             )
             ->when(
                 $condition !== null,
@@ -31,8 +62,7 @@ class MarketValueService
             )
             ->get()
             ->filter(
-                fn (MarketValue $value) =>
-                    $this->isUsable($value)
+                fn (MarketValue $value) => $this->isUsable($value)
             )
             ->sort(function (
                 MarketValue $left,

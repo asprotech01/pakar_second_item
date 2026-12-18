@@ -37,6 +37,114 @@ const showTilikNotification = (notification) => {
 	});
 };
 
+const configurePurchasePriceAvailability = (form) => {
+	const deviceInput = form.querySelector('[data-device-id]');
+	const storageSelect = form.querySelector('[data-market-storage-select], [data-storage-select]');
+	const manualPriceField = form.querySelector('[data-manual-price-field]');
+	const purchasePriceInput = manualPriceField?.querySelector('[name="purchase_price"]');
+	const status = form.querySelector('[data-market-value-status]');
+	const submitButton = form.querySelector('button[type="submit"]');
+	let activeRequest;
+	let requestNumber = 0;
+
+	const setStatus = (message, isError = false) => {
+		if (!status) return;
+
+		status.textContent = message;
+		status.hidden = message === '';
+		status.classList.toggle('is-error', isError);
+	};
+
+	const refresh = async () => {
+		activeRequest?.abort();
+		const currentRequest = ++requestNumber;
+		const deviceId = deviceInput?.value;
+		if (submitButton) {
+			submitButton.disabled = false;
+			submitButton.removeAttribute('aria-busy');
+		}
+
+		if (manualPriceField) manualPriceField.hidden = true;
+		if (purchasePriceInput) purchasePriceInput.disabled = true;
+		setStatus('');
+
+		if (!deviceId) return;
+
+		if (storageSelect?.required && !storageSelect.value) {
+			setStatus('Pilih varian storage untuk memeriksa estimasi harga pasar.');
+			return;
+		}
+
+		const url = new URL(form.dataset.marketValueUrl, window.location.origin);
+		url.searchParams.set('device_id', deviceId);
+		if (storageSelect && !storageSelect.disabled && storageSelect.value) {
+			url.searchParams.set('storage_variant', storageSelect.value);
+		}
+
+		activeRequest = new AbortController();
+		setStatus('Memeriksa estimasi harga pasar…');
+		if (submitButton) {
+			submitButton.disabled = true;
+			submitButton.setAttribute('aria-busy', 'true');
+		}
+
+		try {
+			const response = await fetch(url, {
+				headers: { Accept: 'application/json' },
+				signal: activeRequest.signal,
+			});
+			if (!response.ok) throw new Error('Market value lookup failed.');
+
+			const payload = await response.json();
+			if (currentRequest !== requestNumber) return;
+
+			if (payload.available && payload.market_value) {
+				const formatRupiah = (amount) => `Rp ${new Intl.NumberFormat('id-ID', {
+					maximumFractionDigits: 2,
+				}).format(Number(amount))}`;
+				const storageLabel = storageSelect?.value ? ` untuk ${storageSelect.value}` : '';
+				setStatus(
+					`Estimasi harga pasar tersedia${storageLabel}: ${formatRupiah(payload.market_value.min)} – ${formatRupiah(payload.market_value.max)}.`,
+				);
+				if (purchasePriceInput) purchasePriceInput.value = '';
+			} else {
+				setStatus('');
+				if (manualPriceField) manualPriceField.hidden = false;
+				if (purchasePriceInput) purchasePriceInput.disabled = false;
+			}
+		} catch (error) {
+			if (error.name !== 'AbortError' && currentRequest === requestNumber) {
+				setStatus('Estimasi harga pasar belum dapat diperiksa. Pemeriksaan teknis tetap dapat dilanjutkan.', true);
+			}
+		} finally {
+			if (currentRequest === requestNumber && submitButton) {
+				submitButton.disabled = false;
+				submitButton.removeAttribute('aria-busy');
+			}
+		}
+	};
+
+	storageSelect?.addEventListener('change', refresh);
+
+	return {
+		refresh,
+		reset(clearPrice = false) {
+			activeRequest?.abort();
+			requestNumber += 1;
+			if (submitButton) {
+				submitButton.disabled = false;
+				submitButton.removeAttribute('aria-busy');
+			}
+			if (manualPriceField) manualPriceField.hidden = true;
+			if (purchasePriceInput) {
+				purchasePriceInput.disabled = true;
+				if (clearPrice) purchasePriceInput.value = '';
+			}
+			setStatus('');
+		},
+	};
+};
+
 document.addEventListener('DOMContentLoaded', () => {
 	const notificationPayload = document.querySelector('[data-swal-payload]');
 	if (notificationPayload) {
@@ -99,9 +207,14 @@ document.addEventListener('DOMContentLoaded', () => {
 		}
 	});
 
+	document.querySelectorAll('.catalog-assessment-form[data-market-value-url]').forEach((form) => {
+		configurePurchasePriceAvailability(form).refresh();
+	});
+
 	const workspaceForm = document.querySelector('[data-workspace-assessment]');
 
 	if (workspaceForm) {
+		const purchasePriceAvailability = configurePurchasePriceAvailability(workspaceForm);
 		const searchInput = workspaceForm.querySelector('[data-device-search]');
 		const deviceIdInput = workspaceForm.querySelector('[data-device-id]');
 		const resultsList = workspaceForm.querySelector('[data-device-results]');
@@ -134,6 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		};
 
 		const clearSelectedDevice = () => {
+			purchasePriceAvailability.reset(true);
 			deviceIdInput.value = '';
 			selectedDevice.hidden = true;
 			selectedName.textContent = '';
@@ -166,6 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			storageSelect.required = variants.length > 0;
 			if (variants.length === 1) storageSelect.value = variants[0];
 			searchStatus.textContent = 'Perangkat dipilih. Pastikan profil pemeriksaan sesuai dengan perangkat.';
+			purchasePriceAvailability.refresh();
 		};
 
 		const renderDevices = (devices) => {
@@ -205,6 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
 				if (previousStorage && Array.from(storageSelect.options).some((option) => option.value === previousStorage)) {
 					storageSelect.value = previousStorage;
 				}
+				purchasePriceAvailability.refresh();
 			} catch {
 				searchStatus.textContent = 'Perangkat sebelumnya tidak dapat dipulihkan. Silakan cari dan pilih kembali.';
 				clearSelectedDevice();
