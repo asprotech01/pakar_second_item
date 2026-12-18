@@ -58,7 +58,7 @@
             <div class="topbar-meta">
                 @auth
                     <span class="status-dot"></span>
-                    <span>{{ Auth::user()->isAdmin() ? 'ADMIN' : 'USER' }}</span>
+                    <span class="topbar-account-name">{{ Auth::user()->name }}</span>
                     <form method="POST" action="{{ route('logout') }}" class="topbar-logout-form">
                         @csrf
                         <button type="submit" class="button button-quiet topbar-logout-button">Keluar</button>
